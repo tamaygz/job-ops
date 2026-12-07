@@ -39,6 +39,16 @@ Resume Studio reduces that dependency by letting you:
 
 AI-assisted field editing is available for writing-heavy fields such as headline, summary, item names/titles/positions, rich descriptions, and skill keywords. It is not shown for contact details, URLs, picture settings, icons, toggles, or numeric style fields.
 
+### Picture
+
+Under **Picture**, choose **Upload image** (or **Replace**) to pick a `png`, `jpeg` or `webp` file. A crop dialog opens before anything is saved:
+
+- drag the image to move it inside the frame
+- scroll, pinch or use the **Zoom** slider to resize it
+- use the **Rotation** slider or the rotate button to straighten it
+
+The frame uses the picture's **Aspect ratio** setting. **Save picture** uploads the cropped version, downscaled to at most 1024 px on the long edge. To re-crop a picture you already uploaded, click **Adjust**.
+
 The AI assistant is ephemeral. Closing the field assistant clears that short conversation. Empty fields are filled automatically when the AI response arrives; fields that already contain content show an **Apply** action so you can review the suggestion before it changes the resume.
 
 AI field editing uses the same LLM connection, tailoring model overrides, writing style, and output language settings used by resume tailoring. It edits the reusable baseline resume only; job-specific rewrites still belong in job tailoring and Ghostwriter.
@@ -64,7 +74,7 @@ Current v1 scope:
 - AI field editing fails:
   Check the LLM provider and tailoring model settings in **Settings**. The assistant uses the same model configuration as resume tailoring.
 - Picture upload fails:
-  Use `png`, `jpeg`, or `webp` images.
+  Use `png`, `jpeg`, or `webp` images. Picture controls are disabled until JobOps is reachable at its public URL (`JOBOPS_PUBLIC_BASE_URL`); the message above the controls says why.
 - You changed the upstream resume and want that copied over:
   Use **Re-import** to replace the local document with the current Reactive Resume base resume.
 

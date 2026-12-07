@@ -1,7 +1,7 @@
 import { getDesignResumeAssetContentBlob } from "@client/api/settings-profile";
 import { createId } from "@paralleldrive/cuid2";
 import type { DesignResumeJson } from "@shared/types";
-import { FileImage, ImagePlus, Plus, Trash2 } from "lucide-react";
+import { Crop, FileImage, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -81,6 +81,7 @@ type PictureSectionProps = {
   pictureEnabled: boolean;
   pictureDisabledReason?: string | null;
   onUploadPicture: () => void;
+  onAdjustPicture: (src: string) => void;
   onDeletePicture: () => void;
   onUpdatePicture: (key: string, value: unknown) => void;
 };
@@ -91,6 +92,7 @@ export function PictureSection({
   pictureEnabled,
   pictureDisabledReason,
   onUploadPicture,
+  onAdjustPicture,
   onDeletePicture,
   onUpdatePicture,
 }: PictureSectionProps) {
@@ -160,6 +162,15 @@ export function PictureSection({
             >
               <ImagePlus className="mr-2 h-4 w-4" />
               Replace
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onAdjustPicture(previewUrl)}
+              disabled={pictureUploading || editDisabled || !previewUrl}
+            >
+              <Crop className="mr-2 h-4 w-4" />
+              Adjust
             </Button>
             <Button
               type="button"
