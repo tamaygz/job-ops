@@ -447,7 +447,8 @@ function buildEducationEntries(resumeJson: RecordLike): LatexResumeEntry[] {
       joinNonEmpty([toText(item.degree), toText(item.area)], ", ") || null,
     secondarySubtitle:
       joinNonEmpty([toText(item.location), toText(item.grade)], " | ") || null,
-    position: null,
+    position:
+      joinNonEmpty([toText(item.degree), toText(item.area)], ", ") || null,
     location: toText(item.location).trim() || null,
     date: toText(item.period) || null,
     bullets: extractBullets(item.description),

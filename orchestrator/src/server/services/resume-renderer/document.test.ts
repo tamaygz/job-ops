@@ -476,15 +476,25 @@ describe("normalizeResumeJsonToLatexDocument", () => {
       sections: {
         education: {
           hidden: false,
-          items: [{ id: "e1", school: "UPC", location: "Barcelona" }],
+          items: [
+            {
+              id: "e1",
+              school: "UPC",
+              degree: "Research Project",
+              area: "IT Management & Consulting",
+              location: "Barcelona",
+            },
+            { id: "e2", school: "Kiel" },
+          ],
         },
       },
     });
 
     expect(document.education[0]).toMatchObject({
-      position: null,
+      position: "Research Project, IT Management & Consulting",
       location: "Barcelona",
     });
+    expect(document.education[1]?.position).toBeNull();
   });
 
   it("keeps the volunteer location out of the position", () => {
