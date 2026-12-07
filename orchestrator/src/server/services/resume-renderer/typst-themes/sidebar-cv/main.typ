@@ -1,523 +1,300 @@
-// Sidebar CV — two-column layout inspired by the "Tamay Gündüz" CV style.
-// Left sidebar (tinted) holds photo, headline, summary, and contact.
-// Right main area holds professional experience and remaining sections.
+// Sidebar CV — two columns: a grey sidebar (name, photo, summary, contact,
+// profiles, skills, languages, interests) and a main column (experience,
+// education and the remaining sections). Both columns flow across pages.
 
 #let source = json(__RESUME_DATA_PATH__)
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Data helpers (JSON nulls arrive as `none`)
 // ---------------------------------------------------------------------------
 
-#let with-default(value, fallback) = {
-  if value == none { fallback } else { value }
+#let str-of(dict, key) = {
+  let value = dict.at(key, default: none)
+  if value == none { "" } else { str(value) }
+}
+#let with-default(value, fallback) = if value == none { fallback } else { value }
+#let list-of(dict, key) = with-default(dict.at(key, default: none), ())
+
+#let section-titles = source.at("sectionTitles", default: none)
+#let section-title(key, fallback) = {
+  let title = if section-titles == none { "" } else { str-of(section-titles, key) }
+  if title == "" { fallback } else { title }
 }
 
-#let text-of(value) = with-default(value, "")
-#let list-of(value) = with-default(value, ())
+// Bullets and summary are pre-escaped Typst markup.
+#let markup(s) = eval(s, mode: "markup")
 
-#let text-of-item(item, key) = text-of(item.at(key, default: ""))
+#let link-or-text(url, body) = if url == "" { body } else { link(url, body) }
 
-#let link-or-text(label, url) = {
-  if url == "" { label } else { link(url)[#label] }
+#let bullets-of(entry) = list-of(entry, "bullets").filter(b => b != none and b != "")
+
+// Older documents only carry "position / location" in the subtitle.
+#let entry-position(entry) = {
+  let position = str-of(entry, "position")
+  if position != "" { position } else { str-of(entry, "subtitle").split(" / ").first() }
+}
+#let entry-location(entry) = {
+  let location = str-of(entry, "location")
+  if location == "" { location = str-of(entry, "subtitle").split(" / ").slice(1).join(" / ", default: "") }
+  // Only the city, as in "Jan. 2025 – Present, Barcelona".
+  location.split(",").first().trim()
 }
 
-#let linked-entry-label(entry, label) = {
-  link-or-text(upper(label), text-of-item(entry, "url"))
-}
-
-#let bullets-of(entry) = {
-  list-of(entry.at("bullets", default: ()))
-    .map(item => text-of(item))
-    .filter(item => item != "")
+#let month-abbreviations = (
+  "January": "Jan.", "February": "Feb.", "March": "Mar.", "April": "Apr.",
+  "June": "Jun.", "July": "Jul.", "August": "Aug.", "September": "Sep.",
+  "October": "Oct.", "November": "Nov.", "December": "Dec.",
+)
+#let format-date(date) = {
+  for (month, short) in month-abbreviations { date = date.replace(month, short) }
+  date.replace(regex("\s*\([^)]*\)\s*$"), "").replace(" - ", " – ")
 }
 
 // ---------------------------------------------------------------------------
-// Colours & metrics
+// Style
 // ---------------------------------------------------------------------------
 
 #let accent = __PRIMARY_COLOR__
-#let sidebar-bg = __SECONDARY_BACKGROUND_COLOR__
-// Fixed absolute width (≈ 30 % of A4 210 mm); page margins require absolute lengths.
-#let sidebar-col-width = 63mm
+#let ink = __TEXT_COLOR__
+#let body-ink = ink.lighten(15%)
+#let meta-ink = rgb("#7f7f7f")
+#let sidebar-override = __SECONDARY_BACKGROUND_OVERRIDE__
+#let sidebar-bg = if sidebar-override == none { rgb("#ededed") } else { sidebar-override }
+#let sidebar-width = 40%
+#let page-y-margin = 12mm
 
-// ---------------------------------------------------------------------------
-// Data extraction
-// ---------------------------------------------------------------------------
+#let body-fonts = (__BODY_FONT__, "Verdana", "DejaVu Sans")
+#let heading-fonts = (__HEADING_FONT__, __BODY_FONT__, "Verdana", "DejaVu Sans")
 
-#let picture = with-default(source.at("picture", default: (:)), (:))
-#let picture-path = text-of(picture.at("renderPath", default: ""))
-#let picture-hidden = with-default(picture.at("hidden", default: true), true)
-#let picture-size = with-default(picture.at("size", default: 96), 96)
-#let section-titles = with-default(source.at("sectionTitles", default: (:)), (:))
-
-#let contact-items = list-of(source.at("contactItems", default: ()))
-#let profile-items = list-of(source.at("profileItems", default: ()))
-#let custom-field-items = list-of(source.at("customFieldItems", default: ()))
-
-// ---------------------------------------------------------------------------
-// Sidebar section helper
-// ---------------------------------------------------------------------------
-
-#let sidebar-section(title, body) = {
-  v(14pt)
-  align(center)[
-    #text(weight: "bold", size: 12pt, tracking: 2pt)[#upper(title)]
-  ]
-  v(3pt)
-  align(center)[#line(length: 50%, stroke: 0.5pt + luma(140))]
-  v(6pt)
-  body
+// Small caps synthesised from uppercase: the fallback fonts have no `smcp` feature.
+#let small-caps(s) = {
+  for run in s.matches(regex("\p{Ll}+|[^\p{Ll}]+")).map(m => m.text) {
+    if lower(run) == run { text(size: 0.8em, upper(run)) } else { run }
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Sidebar content
+// Sidebar
 // ---------------------------------------------------------------------------
 
-#let sidebar-content = {
-  set text(size: 9pt)
-  set align(center)
+#let sidebar-heading(title) = {
+  v(18pt, weak: true)
+  text(font: heading-fonts, size: 11pt, fill: ink, upper(title))
+  v(3pt, weak: true)
+  line(length: 45%, stroke: 0.8pt + ink)
+  v(8pt, weak: true)
+}
 
-  // Name — split first/last on separate lines with wide tracking
-  v(20pt)
-  {
-    let name = text-of(source.at("name", default: ""))
-    let name-parts = name.split(" ")
-    let first-name = name-parts.at(0, default: "")
-    let last-name = name-parts.slice(1).join(" ")
-    text(font: __HEADING_FONT__, size: 26pt, weight: "regular", tracking: 8pt, fill: accent)[#upper(first-name)]
-    if last-name != "" {
-      v(4pt)
-      text(font: __HEADING_FONT__, size: 26pt, weight: "regular", tracking: 8pt, fill: accent)[#upper(last-name)]
-    }
+#let sidebar-name(name) = {
+  let parts = name.split(" ")
+  text(font: heading-fonts, size: 22pt, tracking: 5pt, fill: ink, upper(parts.first()))
+  if parts.len() > 1 {
+    linebreak()
+    text(font: heading-fonts, size: 15pt, tracking: 0.5pt, fill: ink, upper(parts.slice(1).join(" ")))
   }
+}
+
+#let sidebar-photo(picture) = {
+  let path = str-of(picture, "renderPath")
+  if path == "" or picture.at("hidden", default: false) == true { return }
+  v(14pt, weak: true)
+  layout(area => {
+    // The configured size is tuned for one-column headers; the sidebar photo is the hero, so allow twice that.
+    let size = calc.min(area.width * 0.85, with-default(picture.at("size", default: none), 80) * 2pt)
+    box(width: size, height: size, clip: true, radius: 50%, image(path, width: 100%, height: 100%, fit: "cover"))
+  })
+}
+
+#let sidebar-intro() = {
   v(16pt)
-
-  // Photo (circular crop) — only shown when a picture is available
-  if picture-path != "" and picture-hidden == false {
-    let img-size = calc.max(80, calc.min(picture-size, 160)) * 1pt
-    box(
-      clip: true,
-      radius: 50%,
-      width: img-size,
-      height: img-size,
-      image(picture-path, width: img-size),
-    )
-    v(14pt)
+  sidebar-name(str-of(source, "name"))
+  let picture = source.at("picture", default: none)
+  if picture != none { sidebar-photo(picture) }
+  let headline = str-of(source, "headline")
+  if headline != "" {
+    v(16pt, weak: true)
+    text(size: 11pt, weight: "bold", style: "italic", fill: ink, headline)
   }
-
-  // Headline / tagline
-  {
-    let headline = text-of(source.at("headline", default: ""))
-    if headline != "" {
-      v(6pt)
-      text(style: "italic", size: 12pt, weight: "bold")[#headline]
-      v(4pt)
-    }
-  }
-
-  // Education — show degree(s) as a brief tagline under the headline
-  {
-    let education = list-of(source.at("education", default: ()))
-    for entry in education {
-      let degree = text-of-item(entry, "subtitle")
-      if degree != "" {
-        text(style: "italic", size: 10pt)[#degree]
-        v(2pt)
-      }
-    }
-  }
-
-  // Profile / Summary
-  {
-    let summary-text = text-of(source.at("summary", default: ""))
-    if summary-text != "" {
-      sidebar-section(
-        text-of(section-titles.at("summary", default: "Profile")),
-        {
-          set align(center)
-          set text(size: 8.5pt)
-          set par(leading: 0.6em)
-          text(style: "italic")[#summary-text]
-        },
-      )
-    }
-  }
-
-  // Skills
-  {
-    let skill-groups = list-of(source.at("skillGroups", default: ()))
-    if skill-groups.len() > 0 {
-      sidebar-section(
-        text-of(section-titles.at("skills", default: "Skills")),
-        {
-          set align(left)
-          set text(size: 8.5pt)
-          for group in skill-groups {
-            text(weight: "bold")[#text-of-item(group, "name")]
-            linebreak()
-            let kws = list-of(group.at("keywords", default: ()))
-            text[#kws.join(", ")]
-            v(4pt)
-          }
-        },
-      )
-    }
-  }
-
-  // Languages
-  {
-    let languages = list-of(source.at("languages", default: ()))
-    if languages.len() > 0 {
-      sidebar-section(
-        text-of(section-titles.at("languages", default: "Languages")),
-        {
-          set align(left)
-          set text(size: 8.5pt)
-          for item in languages {
-            let fluency = text-of-item(item, "fluency")
-            if fluency != "" {
-              [*#text-of-item(item, "language"):* #fluency]
-            } else {
-              [*#text-of-item(item, "language")*]
-            }
-            linebreak()
-          }
-        },
-      )
-    }
-  }
-
-  // Interests
-  {
-    let interests = list-of(source.at("interests", default: ()))
-    if interests.len() > 0 {
-      sidebar-section(
-        text-of(section-titles.at("interests", default: "Interests")),
-        {
-          set align(left)
-          set text(size: 8.5pt)
-          for item in interests {
-            let kws = list-of(item.at("keywords", default: ()))
-            if kws.len() > 0 {
-              [*#text-of-item(item, "name"):* #kws.join(", ")]
-            } else {
-              [*#text-of-item(item, "name")*]
-            }
-            linebreak()
-          }
-        },
-      )
-    }
-  }
-
-  // Contact
-  sidebar-section(
-    text-of(section-titles.at("contact", default: "Contact")),
-    {
-      set align(center)
-      set text(size: 8.5pt)
-      let location = text-of(source.at("location", default: ""))
-      if location != "" {
-        // Show full name at top of contact block
-        let name-val = text-of(source.at("name", default: ""))
-        if name-val != "" {
-          text(weight: "bold")[#name-val]
-          linebreak()
-        }
-        text[#location]
-        linebreak()
-        v(4pt)
-      }
-      for item in contact-items {
-        link-or-text(text-of-item(item, "text"), text-of-item(item, "url"))
-        linebreak()
-      }
-    },
-  )
-
-  // Profiles
-  if profile-items.len() > 0 {
-    sidebar-section(
-      text-of(section-titles.at("profiles", default: "Profiles")),
-      {
-        set align(left)
-        set text(size: 8.5pt)
-        for item in profile-items {
-          let lbl = text-of-item(item, "username")
-          let network = text-of-item(item, "network")
-          let url = text-of-item(item, "url")
-          let display = if lbl != "" { lbl } else if network != "" { network } else { url }
-          [*#network:* ]
-          link-or-text(display, url)
-          linebreak()
-        }
-      },
-    )
+  let education = list-of(source, "education")
+  let degree = if education.len() > 0 { str-of(education.first(), "subtitle") } else { "" }
+  if degree != "" {
+    v(10pt, weak: true)
+    text(size: 8pt, style: "italic", fill: meta-ink, degree)
   }
 }
 
+#let sidebar-summary() = {
+  let summary = str-of(source, "summary")
+  if summary == "" { return }
+  sidebar-heading(section-title("summary", "Profile"))
+  set text(size: 7.5pt)
+  summary.split("\n").filter(p => p.trim() != "").map(markup).join(linebreak())
+}
+
+#let sidebar-contact() = {
+  let lines = (str-of(source, "name"), str-of(source, "location")).filter(s => s != "")
+  let contacts = list-of(source, "contactItems").map(item => link-or-text(str-of(item, "url"), str-of(item, "text")))
+  let custom = list-of(source, "customFieldItems").map(item => {
+    let title = str-of(item, "title")
+    let value = link-or-text(str-of(item, "url"), str-of(item, "text"))
+    if title == "" { value } else [#small-caps(title) | #value]
+  })
+  // The name alone is not worth a contact block: it already heads the sidebar.
+  if str-of(source, "location") == "" and contacts.len() + custom.len() == 0 { return }
+  sidebar-heading(section-title("contact", "Contact"))
+  lines.join(linebreak())
+  if lines.len() > 0 and contacts.len() + custom.len() > 0 { v(10pt) }
+  (contacts + custom).join(linebreak())
+}
+
+#let sidebar-profiles() = {
+  let items = list-of(source, "profileItems")
+  if items.len() == 0 { return }
+  sidebar-heading(section-title("profiles", "Profiles"))
+  items.map(item => {
+    let url = str-of(item, "url")
+    let shown = url.replace(regex("^https?://(www\.)?"), "").trim("/", at: end)
+    if shown == "" { shown = str-of(item, "username") }
+    [#small-caps(str-of(item, "network")) | #link-or-text(url, shown)]
+  }).join(linebreak())
+}
+
+#let sidebar-skills() = {
+  let groups = list-of(source, "skillGroups")
+  if groups.len() == 0 { return }
+  sidebar-heading(section-title("skills", "Skills"))
+  set text(size: 7.5pt, fill: ink)
+  for group in groups {
+    let name = str-of(group, "name")
+    let keywords = list-of(group, "keywords").join(", ", default: "")
+    block(spacing: 7pt, small-caps((name, keywords).filter(s => s != "").join(" | ", default: "")))
+  }
+}
+
+#let sidebar-languages() = {
+  let languages = list-of(source, "languages")
+  if languages.len() == 0 { return }
+  sidebar-heading(section-title("languages", "Languages"))
+  languages.map(item => {
+    let fluency = str-of(item, "fluency")
+    text(fill: ink, small-caps(str-of(item, "language")))
+    if fluency != "" [ | #fluency]
+  }).join(linebreak())
+}
+
+#let sidebar-interests() = {
+  let interests = list-of(source, "interests")
+  if interests.len() == 0 { return }
+  sidebar-heading(section-title("interests", "Interests"))
+  for item in interests {
+    let keywords = list-of(item, "keywords").join(", ", default: "")
+    block(spacing: 9pt, (str-of(item, "name"), keywords).filter(s => s != "").join(" | ", default: ""))
+  }
+}
+
+#let sidebar-sections = (
+  profiles: sidebar-profiles,
+  skills: sidebar-skills,
+  languages: sidebar-languages,
+  interests: sidebar-interests,
+)
+
 // ---------------------------------------------------------------------------
-// Page setup — sidebar drawn via background so main content flows across pages
-// (defined after sidebar-content so the binding is in scope in the background closure)
+// Main column
+// ---------------------------------------------------------------------------
+
+#let main-heading(title) = {
+  v(22pt, weak: true)
+  text(font: heading-fonts, size: 13pt, weight: "semibold", tracking: 0.8pt, fill: accent, upper(title))
+  v(7pt, weak: true)
+}
+
+#let entry-title(label, url) = {
+  set text(font: heading-fonts, size: 10pt, weight: "semibold", fill: accent)
+  link-or-text(url, upper(label))
+}
+
+#let meta-line(s) = if s != "" {
+  v(3pt, weak: true)
+  text(size: 7.5pt, weight: "bold", fill: meta-ink, small-caps(s))
+}
+
+#let entry-body(bullets, quoted: false) = if bullets.len() > 0 {
+  v(6pt, weak: true)
+  let body = {
+    set par(spacing: 0.45em)
+    for b in bullets { par(markup(b)) }
+  }
+  if quoted { pad(x: 8%, align(center, body)) } else { pad(left: 4pt, body) }
+}
+
+#let entry-block(title, meta, bullets, url: "", quoted: false) = block(breakable: true, below: 16pt, {
+  block(sticky: true, {
+    entry-title(title, url)
+    meta-line(meta)
+  })
+  entry-body(bullets, quoted: quoted)
+})
+
+#let timeline-entry(entry) = {
+  let meta = (format-date(str-of(entry, "date")), entry-location(entry)).filter(s => s != "").join(", ", default: "")
+  let title = (str-of(entry, "title"), entry-position(entry)).filter(s => s != "").join(" | ", default: "")
+  entry-block(title, meta, bullets-of(entry), url: str-of(entry, "url"))
+}
+
+#let award-entry(entry) = {
+  let title = (format-date(str-of(entry, "date")), str-of(entry, "title")).filter(s => s != "").join(" | ", default: "")
+  entry-block(title, str-of(entry, "subtitle"), bullets-of(entry), url: str-of(entry, "url"))
+}
+
+#let reference-entry(entry) = {
+  entry-block(str-of(entry, "title"), str-of(entry, "subtitle"), bullets-of(entry), url: str-of(entry, "url"), quoted: true)
+}
+
+#let main-section-defaults = (
+  experience: ("Professional Experience", timeline-entry),
+  education: ("Education", timeline-entry),
+  projects: ("Projects", timeline-entry),
+  awards: ("Awards", award-entry),
+  certifications: ("Certifications", award-entry),
+  publications: ("Publications", award-entry),
+  volunteer: ("Volunteer", timeline-entry),
+  references: ("References", reference-entry),
+)
+
+#let main-section(key) = {
+  let entries = list-of(source, key)
+  if entries.len() == 0 { return }
+  let (fallback, render) = main-section-defaults.at(key)
+  block(sticky: true, main-heading(section-title(key, fallback)))
+  for entry in entries { render(entry) }
+}
+
+// ---------------------------------------------------------------------------
+// Page
 // ---------------------------------------------------------------------------
 
 #set page(
   paper: __PAGE_PAPER__,
-  // Left margin reserves space for the sidebar column; right margin gives breathing room.
-  margin: (top: 0pt, bottom: 0pt, left: sidebar-col-width, right: 1.5cm),
+  margin: (x: 0pt, y: page-y-margin),
   fill: __BACKGROUND_COLOR__,
-  background: context {
-    // Tinted sidebar background appears on every page.
-    place(left + top,
-      rect(width: sidebar-col-width, height: 100%, fill: sidebar-bg, stroke: none)
-    )
-    // Sidebar content (name, photo, summary, contact…) only on the first page.
-    if here().page() == 1 {
-      place(left + top,
-        box(width: sidebar-col-width, inset: (x: 16pt, y: 0pt))[
-          #set text(font: __BODY_FONT__, size: 9pt, lang: "en", fill: __TEXT_COLOR__)
-          #set par(leading: 0.55em)
-          #show link: set text(fill: accent)
-          #sidebar-content
-        ]
-      )
-    }
-  },
+  background: place(left + top, rect(width: sidebar-width, height: 100%, fill: sidebar-bg)),
 )
-#set text(font: __BODY_FONT__, size: 10pt, lang: "en", fill: __TEXT_COLOR__)
-#set par(leading: 0.55em)
-#show link: set text(fill: accent)
+#set text(font: body-fonts, size: 8pt, lang: "en", fill: body-ink)
+#set par(leading: 0.6em, spacing: 0.6em)
 
-// ---------------------------------------------------------------------------
-// Main-area section heading
-// ---------------------------------------------------------------------------
+#let section-order = list-of(source, "sectionOrder")
 
-#let main-section(title) = {
-  v(6pt)
-  text(size: 16pt, weight: "bold", fill: accent, tracking: 2pt)[#upper(title)]
-  v(-2pt)
-  line(length: 100%, stroke: 0.6pt + accent)
-  v(6pt)
-}
-
-// ---------------------------------------------------------------------------
-// Experience / timeline entry in main area
-// ---------------------------------------------------------------------------
-
-#let main-entry(title, subtitle: "", date: "", location: "", body-content: []) = {
-  text(size: 11pt, weight: "bold")[#title]
-  if subtitle != "" {
-    text(size: 11pt, weight: "bold")[ | ]
-    text(size: 11pt, weight: "bold")[#upper(subtitle)]
-  }
-  linebreak()
-  if date != "" or location != "" {
-    set text(size: 8.5pt)
-    smallcaps(upper((date, location).filter(x => x != "").join(", ")))
-    linebreak()
-  }
-  v(3pt)
-  set text(size: 9.5pt)
-  body-content
-  v(8pt)
-}
-
-// ---------------------------------------------------------------------------
-// Main content
-// ---------------------------------------------------------------------------
-
-#let main-content = {
-  set text(size: 10pt)
-
-  // Professional Experience
-  {
-    let experience = list-of(source.at("experience", default: ()))
-    if experience.len() > 0 {
-      main-section(text-of(section-titles.at("experience", default: "Professional Experience")))
-      for entry in experience {
-        let title-text = linked-entry-label(entry, text-of-item(entry, "title"))
-        let sub = text-of-item(entry, "subtitle")
-        let date = text-of-item(entry, "date")
-        let loc = text-of-item(entry, "secondarySubtitle")
-        let entry-bullets = bullets-of(entry)
-        main-entry(
-          title-text,
-          subtitle: sub,
-          date: date,
-          location: loc,
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in entry-bullets {
-              par[#b]
-            }
-          },
-        )
-      }
-    }
-  }
-
-  // Education (full entries in main area)
-  {
-    let education = list-of(source.at("education", default: ()))
-    if education.len() > 0 {
-      main-section(text-of(section-titles.at("education", default: "Education")))
-      for entry in education {
-        let title-text = linked-entry-label(entry, text-of-item(entry, "title"))
-        let sub = text-of-item(entry, "subtitle")
-        let date = text-of-item(entry, "date")
-        let loc = text-of-item(entry, "secondarySubtitle")
-        main-entry(
-          title-text,
-          subtitle: sub,
-          date: date,
-          location: loc,
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in bullets-of(entry) {
-              par[#b]
-            }
-          },
-        )
-      }
-    }
-  }
-
-  // Projects
-  {
-    let projects = list-of(source.at("projects", default: ()))
-    if projects.len() > 0 {
-      main-section(text-of(section-titles.at("projects", default: "Projects")))
-      for entry in projects {
-        main-entry(
-          linked-entry-label(entry, text-of-item(entry, "title")),
-          subtitle: text-of-item(entry, "subtitle"),
-          date: text-of-item(entry, "date"),
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in bullets-of(entry) { par[#b] }
-          },
-        )
-      }
-    }
-  }
-
-  // Awards
-  {
-    let awards = list-of(source.at("awards", default: ()))
-    if awards.len() > 0 {
-      main-section(text-of(section-titles.at("awards", default: "Awards")))
-      for entry in awards {
-        main-entry(
-          linked-entry-label(entry, text-of-item(entry, "title")),
-          subtitle: text-of-item(entry, "subtitle"),
-          date: text-of-item(entry, "date"),
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in bullets-of(entry) { par[#b] }
-          },
-        )
-      }
-    }
-  }
-
-  // Certifications
-  {
-    let certifications = list-of(source.at("certifications", default: ()))
-    if certifications.len() > 0 {
-      main-section(text-of(section-titles.at("certifications", default: "Certifications")))
-      for entry in certifications {
-        main-entry(
-          linked-entry-label(entry, text-of-item(entry, "title")),
-          subtitle: text-of-item(entry, "subtitle"),
-          date: text-of-item(entry, "date"),
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in bullets-of(entry) { par[#b] }
-          },
-        )
-      }
-    }
-  }
-
-  // Publications
-  {
-    let publications = list-of(source.at("publications", default: ()))
-    if publications.len() > 0 {
-      main-section(text-of(section-titles.at("publications", default: "Publications")))
-      for entry in publications {
-        main-entry(
-          linked-entry-label(entry, text-of-item(entry, "title")),
-          subtitle: text-of-item(entry, "subtitle"),
-          date: text-of-item(entry, "date"),
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in bullets-of(entry) { par[#b] }
-          },
-        )
-      }
-    }
-  }
-
-  // Volunteer
-  {
-    let volunteer = list-of(source.at("volunteer", default: ()))
-    if volunteer.len() > 0 {
-      main-section(text-of(section-titles.at("volunteer", default: "Volunteer")))
-      for entry in volunteer {
-        main-entry(
-          linked-entry-label(entry, text-of-item(entry, "title")),
-          subtitle: text-of-item(entry, "subtitle"),
-          date: text-of-item(entry, "date"),
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in bullets-of(entry) { par[#b] }
-          },
-        )
-      }
-    }
-  }
-
-  // References
-  {
-    let references = list-of(source.at("references", default: ()))
-    if references.len() > 0 {
-      main-section(text-of(section-titles.at("references", default: "References")))
-      for entry in references {
-        main-entry(
-          linked-entry-label(entry, text-of-item(entry, "title")),
-          subtitle: text-of-item(entry, "subtitle"),
-          body-content: {
-            set par(leading: 0.55em, first-line-indent: 14pt, spacing: 0.7em)
-            for b in bullets-of(entry) { par[#b] }
-          },
-        )
-      }
-    }
-  }
-
-  // Custom fields
-  if custom-field-items.len() > 0 {
-    main-section(text-of(section-titles.at("customFields", default: "Custom Fields")))
-    for item in custom-field-items {
-      let title = text-of-item(item, "title")
-      let value = text-of-item(item, "text")
-      let url = text-of-item(item, "url")
-      if title != "" and title != value {
-        [*#title:* ]
-        link-or-text(value, url)
-      } else {
-        link-or-text(if title != "" { title } else { value }, url)
-      }
-      linebreak()
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Page layout — sidebar is drawn via page background; main content flows
-// naturally across as many pages as needed.
-// ---------------------------------------------------------------------------
-
-#pad(x: 24pt, top: 20pt, bottom: 20pt)[
-  #main-content
-]
+#grid(
+  columns: (sidebar-width, 1fr),
+  grid.cell(inset: (x: 9mm), align(center, {
+    show link: underline
+    sidebar-intro()
+    sidebar-summary()
+    sidebar-contact()
+    for key in section-order.filter(k => k in sidebar-sections) { sidebar-sections.at(key)() }
+  })),
+  grid.cell(inset: (left: 7mm, right: 11mm), {
+    for key in section-order.filter(k => k in main-section-defaults) { main-section(key) }
+  }),
+)
