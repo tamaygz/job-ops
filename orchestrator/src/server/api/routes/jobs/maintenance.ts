@@ -1,10 +1,12 @@
-import { badRequest, toAppError } from "@infra/errors";
+import { badRequest, notFound, toAppError } from "@infra/errors";
 import { fail, ok } from "@infra/http";
+import { logger } from "@infra/logger";
 import { isDemoMode, sendDemoBlocked } from "@server/config/demo";
 import * as jobsRepo from "@server/repositories/jobs";
 import type { JobStatus } from "@shared/types";
 import { type Request, type Response, Router } from "express";
 import { z } from "zod";
+import { removeDeletedJobFiles } from "./mutations";
 
 export const jobsMaintenanceRouter = Router();
 
@@ -81,6 +83,64 @@ jobsMaintenanceRouter.delete(
         count,
         threshold,
       });
+    } catch (error) {
+      fail(res, toAppError(error));
+    }
+  },
+);
+
+const mergeDuplicatesSchema = z
+  .object({
+    keepId: z.string().min(1),
+    duplicateIds: z.array(z.string().min(1)).min(1).max(50),
+  })
+  .refine((body) => !body.duplicateIds.includes(body.keepId), {
+    message: "keepId cannot also be a duplicate",
+  });
+
+// Human-confirmed merge: notes move to the kept job, the duplicates are deleted.
+jobsMaintenanceRouter.post(
+  "/duplicates/merge",
+  async (req: Request, res: Response) => {
+    const route = "POST /api/jobs/duplicates/merge";
+    try {
+      if (isDemoMode()) {
+        return sendDemoBlocked(
+          res,
+          "Merging jobs is disabled to keep the demo stable.",
+          { route },
+        );
+      }
+
+      const parseResult = mergeDuplicatesSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return fail(res, badRequest("Invalid merge request"));
+      }
+      const { keepId, duplicateIds } = parseResult.data;
+      if (!(await jobsRepo.getJobById(keepId))) {
+        return fail(res, notFound("Job to keep not found"));
+      }
+
+      const movedNotes = await jobsRepo.moveJobNotes(duplicateIds, keepId);
+      const deleted: string[] = [];
+      const skipped: string[] = [];
+      for (const jobId of duplicateIds) {
+        if ((await jobsRepo.deleteJob(jobId)) === "deleted") {
+          deleted.push(jobId);
+          await removeDeletedJobFiles(jobId, route);
+        } else {
+          skipped.push(jobId);
+        }
+      }
+
+      logger.info("Duplicate jobs merged", {
+        route,
+        jobId: keepId,
+        deletedCount: deleted.length,
+        skippedCount: skipped.length,
+        movedNotes,
+      });
+      ok(res, { keptJobId: keepId, deleted, skipped, movedNotes });
     } catch (error) {
       fail(res, toAppError(error));
     }

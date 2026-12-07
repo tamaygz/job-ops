@@ -1,6 +1,6 @@
 import { PageHeader, StatusIndicator } from "@client/components/layout";
 import type { JobSource } from "@shared/types.js";
-import { FileText, Loader2, Search, Square, X } from "lucide-react";
+import { Copy, FileText, Loader2, Search, Square, X } from "lucide-react";
 import type React from "react";
 import { Button } from "@/components/ui/button";
 
@@ -15,6 +15,7 @@ interface OrchestratorHeaderProps {
   onOpenAutomaticRun: () => void;
   onCancelPipeline: () => void;
   onOpenManualImport: () => void;
+  onOpenDuplicates?: () => void;
 }
 
 export const OrchestratorHeader: React.FC<OrchestratorHeaderProps> = ({
@@ -28,6 +29,7 @@ export const OrchestratorHeader: React.FC<OrchestratorHeaderProps> = ({
   onOpenAutomaticRun,
   onCancelPipeline,
   onOpenManualImport,
+  onOpenDuplicates,
 }) => {
   const primaryAction = hideRunAction ? null : isPipelineRunning ? (
     <Button
@@ -74,6 +76,17 @@ export const OrchestratorHeader: React.FC<OrchestratorHeaderProps> = ({
         <FileText className="h-4 w-4" />
         Add a job
       </Button>
+      {onOpenDuplicates && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onOpenDuplicates}
+        >
+          <Copy className="h-4 w-4" />
+          Duplicates
+        </Button>
+      )}
     </div>
   );
 

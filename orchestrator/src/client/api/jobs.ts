@@ -103,6 +103,21 @@ export async function deleteJob(id: string): Promise<void> {
   });
 }
 
+export async function mergeDuplicateJobs(input: {
+  keepId: string;
+  duplicateIds: string[];
+}): Promise<{
+  keptJobId: string;
+  deleted: string[];
+  skipped: string[];
+  movedNotes: number;
+}> {
+  return fetchApi(`/jobs/duplicates/merge`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export async function getJobNotes(id: string): Promise<JobNote[]> {
   return fetchApi<JobNote[]>(withQuery(`/jobs/${id}/notes`, { t: Date.now() }));
 }

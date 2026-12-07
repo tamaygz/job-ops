@@ -4,6 +4,7 @@ import type { Job } from "@shared/types.js";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { trackProductEvent } from "@/lib/analytics";
+import { DuplicateJobsDialog } from "./orchestrator/DuplicateJobsDialog";
 import { OrchestratorHeader } from "./orchestrator/OrchestratorHeader";
 import { OrchestratorJobWorkspaceContainer } from "./orchestrator/OrchestratorJobWorkspaceContainer";
 import { OrchestratorSearchComposer } from "./orchestrator/OrchestratorSearchComposer";
@@ -22,6 +23,7 @@ import { getEnabledSources } from "./orchestrator/utils";
 
 export const OrchestratorPage: React.FC = () => {
   const [isManualImportOpen, setIsManualImportOpen] = useState(false);
+  const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
   const filters = useOrchestratorFilters();
   const navigation = useOrchestratorNavigation({
     searchParams: filters.searchParams,
@@ -140,6 +142,7 @@ export const OrchestratorPage: React.FC = () => {
         onOpenManualImport={() => {
           setIsManualImportOpen(true);
         }}
+        onOpenDuplicates={() => setIsDuplicatesOpen(true)}
       />
 
       <main
@@ -184,6 +187,13 @@ export const OrchestratorPage: React.FC = () => {
           />
         )}
       </main>
+
+      <DuplicateJobsDialog
+        open={isDuplicatesOpen}
+        onOpenChange={setIsDuplicatesOpen}
+        jobs={jobs}
+        onMerged={loadJobs}
+      />
 
       <ManualImportSheet
         open={isManualImportOpen}

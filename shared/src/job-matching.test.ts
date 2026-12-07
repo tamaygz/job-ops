@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deduplicateJobsByTitleAndEmployer,
+  findDuplicateJobGroups,
   matchJobLocationIntent,
 } from "./job-matching";
 
@@ -246,5 +247,36 @@ describe("deduplicateJobsByTitleAndEmployer", () => {
         employerThreshold: 100,
       }),
     ).toHaveLength(2);
+  });
+});
+
+describe("findDuplicateJobGroups", () => {
+  it("groups same posting across employer suffixes and leaves distinct jobs alone", () => {
+    const groups = findDuplicateJobGroups([
+      {
+        id: "1",
+        title: "Mobility Co-Founder / CPO (100 % remote)",
+        employer: "EWOR GmbH",
+      },
+      {
+        id: "2",
+        title: "Mobility Co-Founder / CPO (100 % remote)",
+        employer: "EWOR",
+      },
+      {
+        id: "3",
+        title: "CPO & Co-Founder - Proptech",
+        employer: "Antai Ventures",
+      },
+      {
+        id: "4",
+        title: "Mobility Co-Founder / CPO (100% remote)",
+        employer: "EWOR GmbH",
+      },
+      { id: "5", title: "Director of Product", employer: "Cloudtalk" },
+    ]);
+    expect(groups.map((group) => group.map((job) => job.id))).toEqual([
+      ["1", "2", "4"],
+    ]);
   });
 });

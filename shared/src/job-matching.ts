@@ -19,6 +19,11 @@ const COMPANY_SUFFIXES = [
   "company",
   "co",
   "llc",
+  "gmbh",
+  "ag",
+  "sa",
+  "sl",
+  "bv",
   "uk",
   "international",
   "intl",
@@ -333,4 +338,48 @@ export function deduplicateJobsByTitleAndEmployer(
   }
 
   return merged.map((entry) => entry.job);
+}
+
+/**
+ * Group existing jobs that look like the same posting (fuzzy title + employer),
+ * so a human can review and merge them. Only groups of 2+ jobs are returned.
+ */
+export function findDuplicateJobGroups<
+  T extends { id: string; title: string; employer: string },
+>(jobs: T[]): T[][] {
+  const prepared = jobs.map((job) => ({
+    job,
+    title: normalizeJobTitle(job.title),
+    employer: normalizeCompanyName(job.employer),
+  }));
+  const parent = prepared.map((_, index) => index);
+  const root = (index: number): number => {
+    let current = index;
+    while (parent[current] !== current) current = parent[current];
+    return current;
+  };
+
+  for (let i = 0; i < prepared.length; i++) {
+    const a = prepared[i];
+    if (!a.title || !a.employer) continue;
+    for (let j = i + 1; j < prepared.length; j++) {
+      const b = prepared[j];
+      if (!b.title || !b.employer) continue;
+      if (
+        calculateSimilarity(a.employer, b.employer) <=
+        FUZZY_DEDUP_EMPLOYER_THRESHOLD
+      )
+        continue;
+      if (calculateSimilarity(a.title, b.title) <= FUZZY_DEDUP_TITLE_THRESHOLD)
+        continue;
+      parent[root(j)] = root(i);
+    }
+  }
+
+  const groups = new Map<number, T[]>();
+  prepared.forEach(({ job }, index) => {
+    const key = root(index);
+    groups.set(key, [...(groups.get(key) ?? []), job]);
+  });
+  return [...groups.values()].filter((group) => group.length > 1);
 }

@@ -42,6 +42,50 @@ describe.sequential("Jobs API routes", () => {
     expect(typeof filteredBody.data.revision).toBe("string");
   });
 
+  it("merges duplicates: moves notes to the kept job and deletes the rest", async () => {
+    const { createJob, createJobNote, getJobById, listJobNotes } = await import(
+      "@server/repositories/jobs"
+    );
+    const keep = await createJob({
+      source: "manual",
+      title: "Lead Product Manager",
+      employer: "Heetch",
+      jobUrl: "https://example.com/job/keep-dupe",
+    });
+    const dupe = await createJob({
+      source: "manual",
+      title: "Lead Product Manager",
+      employer: "Heetch SA",
+      jobUrl: "https://example.com/job/dupe",
+    });
+    await createJobNote({ jobId: dupe.id, title: "Recruiter", content: "Ana" });
+
+    const invalid = await fetch(`${baseUrl}/api/jobs/duplicates/merge`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keepId: keep.id, duplicateIds: [keep.id] }),
+    });
+    expect(invalid.status).toBe(400);
+
+    const res = await fetch(`${baseUrl}/api/jobs/duplicates/merge`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keepId: keep.id, duplicateIds: [dupe.id] }),
+    });
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.data).toMatchObject({
+      keptJobId: keep.id,
+      deleted: [dupe.id],
+      skipped: [],
+      movedNotes: 1,
+    });
+    expect(await getJobById(dupe.id)).toBeNull();
+    expect((await listJobNotes(keep.id)).map((note) => note.content)).toEqual([
+      "Ana",
+    ]);
+  });
+
   it("deletes a job, its dependent records, and owned files without trusting pdfPath", async () => {
     const { db, schema } = await import("@server/db");
     const { createJob, getJobById, updateJob, createJobNote } = await import(

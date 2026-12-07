@@ -20,6 +20,22 @@ import {
 
 export const jobsMutationsRouter = Router();
 
+export async function removeDeletedJobFiles(jobId: string, route: string) {
+  const cleanupResults = await Promise.allSettled([
+    removeStoredJobPdf(jobId),
+    removeStoredJobDocuments(jobId),
+  ]);
+  for (const result of cleanupResults) {
+    if (result.status === "rejected") {
+      logger.warn("Failed to remove deleted job files", {
+        route,
+        jobId,
+        error: result.reason,
+      });
+    }
+  }
+}
+
 jobsMutationsRouter.delete("/:id", async (req: Request, res: Response) => {
   const route = "DELETE /api/jobs/:id";
   const jobId = req.params.id;
@@ -40,19 +56,7 @@ jobsMutationsRouter.delete("/:id", async (req: Request, res: Response) => {
       );
     }
 
-    const cleanupResults = await Promise.allSettled([
-      removeStoredJobPdf(jobId),
-      removeStoredJobDocuments(jobId),
-    ]);
-    for (const result of cleanupResults) {
-      if (result.status === "rejected") {
-        logger.warn("Failed to remove deleted job files", {
-          route,
-          jobId,
-          error: result.reason,
-        });
-      }
-    }
+    await removeDeletedJobFiles(jobId, route);
     logger.info("Job deleted", { route, jobId });
     ok(res, null);
   } catch (error) {
