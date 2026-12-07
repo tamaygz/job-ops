@@ -184,7 +184,11 @@
   for group in groups {
     let name = str-of(group, "name")
     let keywords = list-of(group, "keywords").join(", ", default: "")
-    block(spacing: 7pt, small-caps((name, keywords).filter(s => s != "").join(" | ", default: "")))
+    // Bold group name so each skill category stands out from its keywords.
+    let parts = ()
+    if name != "" { parts.push(text(weight: "bold", fill: ink, small-caps(name))) }
+    if keywords != "" { parts.push(small-caps(keywords)) }
+    block(spacing: 7pt, parts.join([ | ]))
   }
 }
 
