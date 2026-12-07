@@ -1,0 +1,25 @@
+# Self-hosted GitHub Actions runner for .github/workflows/deploy-home.yml.
+# Deploy as a Portainer stack; set RUNNER_TOKEN in the stack's environment variables.
+services:
+  github-runner:
+    image: myoung34/github-runner:latest
+    container_name: tg-job-ops-runner
+    restart: unless-stopped
+    environment:
+      REPO_URL: https://github.com/tamaygz/job-ops
+      RUNNER_SCOPE: repo
+      RUNNER_NAME: home-docker
+      LABELS: home-docker
+      # One-time registration token (expires after 1 hour). After the first
+      # start the registration is kept in runner-data, so the token can expire.
+      RUNNER_TOKEN: ${RUNNER_TOKEN}
+      CONFIGURED_ACTIONS_RUNNER_FILES_DIR: /runner/data
+      DISABLE_AUTOMATIC_DEREGISTRATION: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path as on the host, so compose resolves ./data and .env correctly.
+      - /root/tgjobops:/root/tgjobops:ro
+      - runner-data:/runner/data
+
+volumes:
+  runner-data:
