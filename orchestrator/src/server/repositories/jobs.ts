@@ -407,6 +407,18 @@ export async function deleteJobNote(input: {
   return result.changes;
 }
 
+export async function moveJobNotes(
+  fromJobIds: string[],
+  toJobId: string,
+): Promise<number> {
+  if (fromJobIds.length === 0) return 0;
+  const result = await db
+    .update(jobNotes)
+    .set({ jobId: toJobId, updatedAt: new Date().toISOString() })
+    .where(and(jobNotesScopeFilter(), inArray(jobNotes.jobId, fromJobIds)));
+  return result.changes;
+}
+
 export async function listJobSummariesByIds(jobIds: string[]): Promise<
   Array<{
     id: string;

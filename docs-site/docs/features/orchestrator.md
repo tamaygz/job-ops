@@ -150,6 +150,17 @@ To use it:
 
 The saved view renders markdown by default, so links, lists, headings, and emphasis stay readable without leaving the job page.
 
+### Merging duplicate jobs
+
+The same posting often turns up several times (different sources, or the employer written as "EWOR" vs "EWOR GmbH"). To clean these up:
+
+1. Click **Duplicates** in the page header.
+2. Each group lists jobs whose title and employer nearly match. The radio button marks the job to **keep**. By default this is the job furthest along (in progress > applied > ready > discovered), then the one with the highest score.
+3. Untick any job that isn't really the same role. Click **Not duplicates** to hide the whole group until you reload the page.
+4. Click **Keep 1, delete N**. Notes from the deleted jobs move to the kept job. The other jobs, their PDFs and other dependent data are permanently deleted.
+
+Jobs that are generating a PDF or running Ghostwriter are skipped and reported in the toast. Merge them again once they finish.
+
 ### Ready tab search links
 
 In the `ready` view, JobOps can show prebuilt search links based on the current job's employer, title, and skills.
@@ -226,6 +237,10 @@ curl -X POST "http://localhost:3001/api/jobs/<jobId>/generate-pdf"
 - Make sure you are on the dedicated job page, not the orchestrator detail panel.
 - Confirm the note was saved after entering both a title and note content.
 - If markdown looks plain, check for unsupported formatting or paste the note into the saved view again after editing.
+
+### A duplicate group keeps coming back
+
+The **Not duplicates** choice isn't saved, so after a reload the group shows up again. This is harmless: nothing is deleted unless you click **Keep 1, delete N**.
 
 ### Reopen skipped/applied jobs
 
