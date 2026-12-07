@@ -457,19 +457,20 @@ export function useDesignResumeStudio() {
     }
   };
 
-  const handleUploadPicture = async (file: File) => {
+  /** Resolves true once the picture is saved, so callers can keep their UI open on failure. */
+  const handleUploadPicture = async (file: File): Promise<boolean> => {
     if (!pictureEnabled) {
       toast.error(pictureDisabledReason);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-      return;
+      return false;
     }
 
     try {
       setPictureUploading(true);
       const latestDraft = await ensureLatestPersistedDraft();
-      if (!latestDraft) return;
+      if (!latestDraft) return false;
 
       const editVersionAtStart = editVersionRef.current;
       const updated = await api.uploadDesignResumePictureFile({
@@ -492,8 +493,10 @@ export function useDesignResumeStudio() {
       }
       toast.success("Picture uploaded.");
       notifyReadyPdfRefresh();
+      return true;
     } catch (uploadError) {
       showErrorToast(uploadError, "Failed to upload picture.");
+      return false;
     } finally {
       setPictureUploading(false);
       if (fileInputRef.current) {
