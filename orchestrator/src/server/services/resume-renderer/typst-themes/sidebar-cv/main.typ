@@ -67,6 +67,9 @@
 #let heading-fonts = (__HEADING_FONT__, __BODY_FONT__, "Verdana", "DejaVu Sans")
 
 // Small caps synthesised from uppercase: the fallback fonts have no `smcp` feature.
+// DejaVu has no semibold: regular plus a hairline stroke of the text colour reads closer than bold.
+#let semibold(fill, body, stroke: 0.4pt) = text(fill: fill, stroke: stroke + fill, body)
+
 #let small-caps(s) = {
   for run in s.matches(regex("\p{Ll}+|[^\p{Ll}]+")).map(m => m.text) {
     if lower(run) == run { text(size: 0.8em, upper(run)) } else { run }
@@ -85,12 +88,15 @@
   v(8pt, weak: true)
 }
 
+// First word large, light and spaced; the rest of the name smaller and bold underneath.
 #let sidebar-name(name) = {
-  let parts = name.split(" ")
-  text(font: heading-fonts, size: 22pt, tracking: 5pt, fill: ink, upper(parts.first()))
+  let parts = name.split(" ").filter(p => p != "")
+  if parts.len() == 0 { return }
+  set par(leading: 0.45em)
+  text(font: heading-fonts, size: 24pt, tracking: 4pt, fill: ink, upper(parts.first()))
   if parts.len() > 1 {
     linebreak()
-    text(font: heading-fonts, size: 15pt, tracking: 0.5pt, fill: ink, upper(parts.slice(1).join(" ")))
+    text(font: heading-fonts, size: 16pt, tracking: 0.5pt, semibold(ink, upper(parts.slice(1).join(" "))))
   }
 }
 
@@ -131,9 +137,15 @@
   summary.split("\n").filter(p => p.trim() != "").map(markup).join(linebreak())
 }
 
+#let url-key(url) = lower(url.trim()).replace(regex("^https?://(www\.)?"), "").trim("/", at: end)
+
 #let sidebar-contact() = {
   let lines = (str-of(source, "name"), str-of(source, "location")).filter(s => s != "")
-  let contacts = list-of(source, "contactItems").map(item => link-or-text(str-of(item, "url"), str-of(item, "text")))
+  // Profiles get their own block; don't repeat their URLs as contact websites.
+  let profile-urls = list-of(source, "profileItems").map(item => url-key(str-of(item, "url"))).filter(u => u != "")
+  let contacts = list-of(source, "contactItems").filter(item => {
+    str-of(item, "kind") != "website" or url-key(str-of(item, "url")) not in profile-urls
+  }).map(item => link-or-text(str-of(item, "url"), str-of(item, "text")))
   let custom = list-of(source, "customFieldItems").map(item => {
     let title = str-of(item, "title")
     let value = link-or-text(str-of(item, "url"), str-of(item, "text"))
@@ -203,32 +215,30 @@
 // Main column
 // ---------------------------------------------------------------------------
 
-#let main-heading(title) = {
-  v(22pt, weak: true)
-  text(font: heading-fonts, size: 13pt, weight: "semibold", tracking: 0.8pt, fill: accent, upper(title))
-  v(7pt, weak: true)
-}
+// Block spacing (not `v`) so the gap above collapses at the top of a page.
+#let main-heading(title) = block(sticky: true, above: 15pt, below: 4pt,
+  text(font: heading-fonts, size: 13.5pt, tracking: 0.8pt, semibold(accent, upper(title), stroke: 0.5pt)))
 
 #let entry-title(label, url) = {
-  set text(font: heading-fonts, size: 10pt, weight: "semibold", fill: accent)
-  link-or-text(url, upper(label))
+  set text(font: heading-fonts, size: 9.5pt, tracking: 0.2pt)
+  link-or-text(url, semibold(accent, upper(label)))
 }
 
 #let meta-line(s) = if s != "" {
   v(3pt, weak: true)
-  text(size: 7.5pt, weight: "bold", fill: meta-ink, small-caps(s))
+  text(size: 7.5pt, fill: meta-ink, small-caps(s))
 }
 
 #let entry-body(bullets, quoted: false) = if bullets.len() > 0 {
-  v(6pt, weak: true)
   let body = {
     set par(spacing: 0.45em)
     for b in bullets { par(markup(b)) }
   }
-  if quoted { pad(x: 8%, align(center, body)) } else { pad(left: 4pt, body) }
+  // `above` instead of a `v` so the sticky title block binds to the body.
+  block(above: 6pt, if quoted { pad(x: 8%, align(center, body)) } else { pad(left: 4pt, body) })
 }
 
-#let entry-block(title, meta, bullets, url: "", quoted: false) = block(breakable: true, below: 16pt, {
+#let entry-block(title, meta, bullets, url: "", quoted: false) = block(breakable: true, above: 4pt, below: 10pt, {
   block(sticky: true, {
     entry-title(title, url)
     meta-line(meta)
@@ -266,7 +276,7 @@
   let entries = list-of(source, key)
   if entries.len() == 0 { return }
   let (fallback, render) = main-section-defaults.at(key)
-  block(sticky: true, main-heading(section-title(key, fallback)))
+  main-heading(section-title(key, fallback))
   for entry in entries { render(entry) }
 }
 

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TYPST_THEME_VALUES, type TypstTheme } from "@shared/types";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readPdfPageSizes } from "./test-utils";
 import type { ResumeRenderDocument } from "./types";
 import {
@@ -84,6 +84,7 @@ describe("typst resume renderer", () => {
   const tempDirs: string[] = [];
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await Promise.all(
       tempDirs.splice(0).map(async (dir) => {
         await rm(dir, { recursive: true, force: true });
@@ -561,6 +562,136 @@ describe("typst resume renderer", () => {
         stdio: "ignore",
       });
       expect(stats.status).toBe(0);
+    },
+  );
+
+  it.skipIf(!typstAvailable())(
+    "renders the sidebar-cv theme with every section and a picture",
+    async () => {
+      const tempDir = await createTempDir();
+      tempDirs.push(tempDir);
+      // Typst only reads files under the render dir, so feed a 1x1 PNG through the real download path.
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(
+          new Response(
+            Buffer.from(
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==",
+              "base64",
+            ),
+            { headers: { "content-type": "image/png" } },
+          ),
+        );
+      const outputPath = join(tempDir, "sidebar-cv.pdf");
+      const entry = (title: string, position: string, date: string) => ({
+        title,
+        position,
+        location: "Hamburg, Germany",
+        date,
+        bullets: ["Led the #strong[platform] team", "Shipped weekly"],
+      });
+
+      await renderTypstPdf({
+        document: {
+          ...baseDocument,
+          picture: {
+            url: "https://example.com/photo.png",
+            assetId: null,
+            renderPath: null,
+            hidden: false,
+            size: 80,
+            rotation: 0,
+            aspectRatio: 1,
+            borderRadius: 0,
+            borderColor: "",
+            borderWidth: 0,
+            shadowColor: "",
+            shadowWidth: 0,
+          },
+          contactItems: [
+            ...baseDocument.contactItems,
+            {
+              text: "LinkedIn",
+              url: "https://www.linkedin.com/in/janedoe/",
+              kind: "website",
+            },
+          ],
+          summary:
+            "First line of the profile.\nSecond line with #strong[bold].",
+          // Roles of one company arrive as consecutive entries.
+          experience: [
+            entry("Acme", "Director", "January 2022 - Present"),
+            entry("Acme", "Lead Engineer", "March 2019 - December 2021"),
+            entry("Initech", "Engineer", "2016 - 2019 (3 years)"),
+          ],
+          education: [entry("University of Hamburg", "B.Sc.", "2010 - 2014")],
+          profileItems: [
+            {
+              network: "LinkedIn",
+              username: "janedoe",
+              url: "https://linkedin.com/in/janedoe",
+            },
+          ],
+          customFieldItems: [
+            { title: "Availability", text: "Open to relocation", url: null },
+          ],
+          languages: [{ language: "English", fluency: "Native", level: 5 }],
+          interests: [{ name: "Climbing", keywords: ["Bouldering"] }],
+          awards: [
+            {
+              title: "Engineer of the Year",
+              subtitle: "Acme",
+              date: "2024",
+              bullets: ["Recognized for platform leadership"],
+            },
+          ],
+          references: [
+            {
+              title: "Alex Manager",
+              subtitle: "Director at Acme",
+              bullets: ["Jane is a great engineer."],
+            },
+          ],
+        },
+        outputPath,
+        jobId: "job-render-sidebar-cv",
+        typstTheme: "sidebar-cv",
+      });
+      expect(fetchSpy).toHaveBeenCalledOnce();
+
+      const pages = await readPdfPageSizes(outputPath);
+      expect(pages.length).toBeGreaterThanOrEqual(1);
+      for (const page of pages) {
+        expect(page).toEqual({ width: 595, height: 842 });
+      }
+    },
+  );
+
+  it.skipIf(!typstAvailable())(
+    "renders a minimal sidebar-cv document",
+    async () => {
+      const tempDir = await createTempDir();
+      tempDirs.push(tempDir);
+      const outputPath = join(tempDir, "sidebar-cv-minimal.pdf");
+
+      await renderTypstPdf({
+        document: {
+          ...baseDocument,
+          name: "Jane",
+          headline: null,
+          location: null,
+          contactItems: [],
+          summary: null,
+          skillGroups: [],
+        },
+        outputPath,
+        jobId: "job-render-sidebar-cv-minimal",
+        typstTheme: "sidebar-cv",
+      });
+
+      expect(await readPdfPageSizes(outputPath)).toEqual([
+        { width: 595, height: 842 },
+      ]);
     },
   );
 
