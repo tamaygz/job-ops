@@ -737,6 +737,31 @@ describe.sequential("Settings API routes", () => {
 
     expect(protectedSettingsRes.status).toBe(403);
     expect(protectedSettingsBody.error.code).toBe("FORBIDDEN");
+
+    // Resume rendering is personal: a regular user can switch to Local Typst.
+    const rendererRes = await fetch(`${baseUrl}/api/settings`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${regularToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ pdfRenderer: "typst", typstTheme: "sidebar-cv" }),
+    });
+    const rendererBody = await rendererRes.json();
+    expect(rendererRes.status).toBe(200);
+    expect(rendererBody.data.pdfRenderer.value).toBe("typst");
+    expect(rendererBody.data.typstTheme.value).toBe("sidebar-cv");
+
+    // Endpoints the server calls stay admin-only (no requests to arbitrary LAN hosts).
+    const endpointRes = await fetch(`${baseUrl}/api/settings`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${regularToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ webSearchSearxngBaseUrl: "http://10.0.0.1/" }),
+    });
+    expect(endpointRes.status).toBe(403);
   });
 
   it("preserves upstream 404 from Reactive Resume project lookup", async () => {
