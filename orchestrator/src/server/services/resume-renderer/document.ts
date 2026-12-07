@@ -536,6 +536,8 @@ function buildVolunteerEntries(resumeJson: RecordLike): LatexResumeEntry[] {
   return getVisibleSectionItems(resumeJson, "volunteer").map((item, index) => ({
     title: toText(item.organization, `Volunteer ${index + 1}`),
     subtitle: toText(item.location).trim() || null,
+    position: null,
+    location: toText(item.location).trim() || null,
     date: toText(item.period) || null,
     bullets: extractBullets(item.description),
     url: toText(getByPath(item, "website.url")) || undefined,

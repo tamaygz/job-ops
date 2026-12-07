@@ -486,4 +486,22 @@ describe("normalizeResumeJsonToLatexDocument", () => {
       location: "Barcelona",
     });
   });
+
+  it("keeps the volunteer location out of the position", () => {
+    const document = normalizeResumeJsonToLatexDocument({
+      basics: { name: "Jane Doe" },
+      sections: {
+        volunteer: {
+          hidden: false,
+          items: [{ id: "v1", organization: "Red Cross", location: "Madrid" }],
+        },
+      },
+    });
+
+    expect(document.volunteer[0]).toMatchObject({
+      subtitle: "Madrid",
+      position: null,
+      location: "Madrid",
+    });
+  });
 });

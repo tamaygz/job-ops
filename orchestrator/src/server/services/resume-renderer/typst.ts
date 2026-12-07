@@ -199,7 +199,8 @@ function normalizeText(value: string): string {
 }
 
 function escapeRawTypst(value: string): string {
-  return value.replace(/([\\#*$@_[\]{}<>`])/g, "\\$1");
+  // `/` too: `//` would otherwise start a comment and drop the rest of the line.
+  return value.replace(/([\\#*$@_[\]{}<>`/])/g, "\\$1");
 }
 
 function escapeTypstText(value: string): string {
@@ -239,7 +240,11 @@ function escapeTypstText(value: string): string {
     result.push("]");
   }
 
-  return result.join("");
+  // Line-start markers would turn plain text into a heading or list item.
+  return result
+    .join("")
+    .replace(/^([=+-])/, "\\$1")
+    .replace(/^(\d+)\./, "$1\\.");
 }
 
 function escapeTypstUrl(value: string): string {

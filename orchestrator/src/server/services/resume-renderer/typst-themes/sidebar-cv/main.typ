@@ -26,16 +26,19 @@
 
 #let link-or-text(url, body) = if url == "" { body } else { link(url, body) }
 
+// Allow long emails/URLs to wrap inside the narrow sidebar instead of running off the page.
+#let breakable(s) = s.replace(regex("[@./]"), m => m.text + "\u{200B}")
+
 #let bullets-of(entry) = list-of(entry, "bullets").filter(b => b != none and b != "")
 
 // Older documents only carry "position / location" in the subtitle.
 #let entry-position(entry) = {
-  let position = str-of(entry, "position")
-  if position != "" { position } else { str-of(entry, "subtitle").split(" / ").first() }
+  if "position" in entry { str-of(entry, "position") } else { str-of(entry, "subtitle").split(" / ").first() }
 }
 #let entry-location(entry) = {
-  let location = str-of(entry, "location")
-  if location == "" { location = str-of(entry, "subtitle").split(" / ").slice(1).join(" / ", default: "") }
+  let location = if "location" in entry { str-of(entry, "location") } else {
+    str-of(entry, "subtitle").split(" / ").slice(1).join(" / ", default: "")
+  }
   // Only the city, as in "Jan. 2025 – Present, Barcelona".
   location.split(",").first().trim()
 }
@@ -145,10 +148,10 @@
   let profile-urls = list-of(source, "profileItems").map(item => url-key(str-of(item, "url"))).filter(u => u != "")
   let contacts = list-of(source, "contactItems").filter(item => {
     str-of(item, "kind") != "website" or url-key(str-of(item, "url")) not in profile-urls
-  }).map(item => link-or-text(str-of(item, "url"), str-of(item, "text")))
+  }).map(item => link-or-text(str-of(item, "url"), breakable(str-of(item, "text"))))
   let custom = list-of(source, "customFieldItems").map(item => {
     let title = str-of(item, "title")
-    let value = link-or-text(str-of(item, "url"), str-of(item, "text"))
+    let value = link-or-text(str-of(item, "url"), breakable(str-of(item, "text")))
     if title == "" { value } else [#small-caps(title) | #value]
   })
   // The name alone is not worth a contact block: it already heads the sidebar.
@@ -167,12 +170,14 @@
     let url = str-of(item, "url")
     let shown = url.replace(regex("^https?://(www\.)?"), "").trim("/", at: end)
     if shown == "" { shown = str-of(item, "username") }
-    [#small-caps(str-of(item, "network")) | #link-or-text(url, shown)]
+    [#small-caps(str-of(item, "network")) | #link-or-text(url, breakable(shown))]
   }).join(linebreak())
 }
 
 #let sidebar-skills() = {
-  let groups = list-of(source, "skillGroups")
+  let groups = list-of(source, "skillGroups").filter(group => {
+    str-of(group, "name") != "" or list-of(group, "keywords").len() > 0
+  })
   if groups.len() == 0 { return }
   sidebar-heading(section-title("skills", "Skills"))
   set text(size: 7.5pt, fill: ink)

@@ -483,6 +483,29 @@ describe("typst resume renderer", () => {
     expect(converted.summary).toBe("Line #strong[one]\nLine \\#two");
   });
 
+  it("escapes comments and line-start markers so evaluated markup keeps all text", () => {
+    const converted = convertDocFieldsToTypst({
+      ...baseDocument,
+      summary: "= Not a heading\nCI/CD // GitHub Actions",
+      experience: [
+        {
+          title: "Acme",
+          date: "2023",
+          bullets: ["- not a list", "+ not numbered", "2013. Award year"],
+        },
+      ],
+    });
+
+    expect(converted.summary).toBe(
+      "\\= Not a heading\nCI\\/CD \\/\\/ GitHub Actions",
+    );
+    expect(converted.experience[0]?.bullets).toEqual([
+      "\\- not a list",
+      "\\+ not numbered",
+      "2013\\. Award year",
+    ]);
+  });
+
   it("fails with a helpful error when typst is unavailable", async () => {
     const previous = process.env.TYPST_BIN;
     process.env.TYPST_BIN = "/definitely/missing/typst";
