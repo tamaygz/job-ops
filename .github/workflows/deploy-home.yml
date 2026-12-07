@@ -1,0 +1,72 @@
+name: Deploy to home server
+
+# One-click deploy of any branch to the tg-job-ops container on the home Docker
+# host. Runs on a self-hosted runner there (see deploy/home-runner/README.md),
+# so no inbound ports or registry are needed.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or SHA to deploy (empty = the branch picked above)"
+        required: false
+        default: ""
+
+concurrency:
+  group: deploy-home
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.repository == 'tamaygz/job-ops'
+    runs-on: [self-hosted, home-docker]
+    timeout-minutes: 60
+    env:
+      COMPOSE_DIR: /root/tgjobops
+      SERVICE: tg-job-ops
+      IMAGE: tg-job-ops:local
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Build image
+        run: |
+          echo "Building $(git rev-parse --short HEAD)"
+          docker build --progress=plain \
+            --label tg-job-ops.deploy=true \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            -t "$IMAGE" .
+
+      - name: Recreate container
+        run: |
+          # Keep the host's compose file and .env as the source of truth; only swap the image.
+          cat > "$RUNNER_TEMP/image-override.yml" <<EOF
+          services:
+            ${SERVICE}:
+              image: ${IMAGE}
+              pull_policy: never
+          EOF
+          docker compose --project-directory "$COMPOSE_DIR" \
+            -f "$COMPOSE_DIR/docker-compose.yml" -f "$RUNNER_TEMP/image-override.yml" \
+            up -d --no-build --no-deps "$SERVICE"
+
+      - name: Wait until healthy
+        run: |
+          for _ in $(seq 1 36); do
+            status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$SERVICE")"
+            echo "status: $status"
+            case "$status" in
+              healthy) exit 0 ;;
+              unhealthy|exited|dead) docker logs --tail 80 "$SERVICE"; exit 1 ;;
+            esac
+            sleep 5
+          done
+          docker logs --tail 80 "$SERVICE"
+          exit 1
+
+      - name: Prune previous builds
+        # Only untagged images from earlier runs of this workflow.
+        run: docker image prune -f --filter label=tg-job-ops.deploy=true
