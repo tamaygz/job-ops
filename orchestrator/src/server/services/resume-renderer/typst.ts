@@ -592,10 +592,11 @@ function replaceStylePlaceholders(
     overrides?.colors?.backgroundHex ||
     style?.colors.backgroundHex ||
     "#ffffff";
-  const secondaryBackgroundHex =
+  const explicitSecondaryBackgroundHex =
     overrides?.colors?.secondaryBackgroundHex ||
-    style?.colors.secondaryBackgroundHex ||
-    lightenHex(primaryHex, 0.85);
+    style?.colors.secondaryBackgroundHex;
+  const secondaryBackgroundHex =
+    explicitSecondaryBackgroundHex || lightenHex(primaryHex, 0.85);
 
   return template
     .replaceAll("__BODY_FONT__", JSON.stringify(bodyFont))
@@ -606,6 +607,12 @@ function replaceStylePlaceholders(
     .replaceAll(
       "__SECONDARY_BACKGROUND_COLOR__",
       `rgb(${JSON.stringify(secondaryBackgroundHex)})`,
+    )
+    .replaceAll(
+      "__SECONDARY_BACKGROUND_OVERRIDE__",
+      explicitSecondaryBackgroundHex
+        ? `rgb(${JSON.stringify(explicitSecondaryBackgroundHex)})`
+        : "none",
     );
 }
 
@@ -793,7 +800,14 @@ export function convertDocFieldsToTypst(
 
   return {
     ...doc,
-    summary: doc.summary ? escapeTypstText(doc.summary) : null,
+    // Keep summary paragraphs/list items on separate lines for markup eval.
+    summary: doc.summary
+      ? doc.summary
+          .split("\n")
+          .map((line) => escapeTypstText(line))
+          .filter(Boolean)
+          .join("\n")
+      : null,
     experience: doc.experience.map(convertEntry),
     education: doc.education.map(convertEntry),
     projects: doc.projects.map(convertEntry),

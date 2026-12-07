@@ -473,6 +473,15 @@ describe("typst resume renderer", () => {
     ]);
   });
 
+  it("keeps summary lines separate in convertDocFieldsToTypst", () => {
+    const converted = convertDocFieldsToTypst({
+      ...baseDocument,
+      summary: "Line <b>one</b>\nLine #two",
+    });
+
+    expect(converted.summary).toBe("Line #strong[one]\nLine \\#two");
+  });
+
   it("fails with a helpful error when typst is unavailable", async () => {
     const previous = process.env.TYPST_BIN;
     process.env.TYPST_BIN = "/definitely/missing/typst";
@@ -667,6 +676,18 @@ describe("typst resume renderer", () => {
     expect(typst).toContain('rgb("#202020")');
     expect(typst).toContain('rgb("#000000")');
     expect(typst).toContain('rgb("#ffffff")');
+  });
+
+  it("replaces the secondary background override only when explicitly set", async () => {
+    const tokens = await readNativeThemeTokens("classic");
+    const template = "__SECONDARY_BACKGROUND_OVERRIDE__";
+
+    expect(buildTypstDocument(baseDocument, template, tokens)).toBe("none");
+    expect(
+      buildTypstDocument(baseDocument, template, tokens, "auto", {
+        colors: { secondaryBackgroundHex: "#eeeeee" },
+      }),
+    ).toBe('rgb("#eeeeee")');
   });
 
   it("normalizes absolute picture paths under compile cwd for Typst", async () => {
