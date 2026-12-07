@@ -9,6 +9,10 @@ import { DesignResumePreviewPanel } from "@client/components/design-resume/Desig
 import { DesignResumeRail } from "@client/components/design-resume/DesignResumeRail";
 import { ItemDialog } from "@client/components/design-resume/ItemDialog";
 import {
+  PictureCropDialog,
+  type PictureCropRequest,
+} from "@client/components/design-resume/PictureCropDialog";
+import {
   asArray,
   asRecord,
   getByPath,
@@ -28,6 +32,7 @@ import {
   PenSquare,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
   AlertDialog,
@@ -105,6 +110,17 @@ export const DesignResumePage: React.FC = () => {
     getDesignResumeSectionBadge,
   } = useDesignResumeStudio();
 
+  // New uploads get a blob URL we own; "Adjust" reuses the preview URL owned by PictureSection.
+  const [cropRequest, setCropRequest] = useState<
+    (PictureCropRequest & { ownsSrc: boolean }) | null
+  >(null);
+  const closeCropDialog = () => {
+    if (cropRequest?.ownsSrc) URL.revokeObjectURL(cropRequest.src);
+    setCropRequest(null);
+  };
+  const pictureAspect =
+    Number(asRecord(draft?.resumeJson.picture)?.aspectRatio) || 1;
+
   if (!activeSectionIsValid) {
     return <Navigate to="/design-resume" replace />;
   }
@@ -141,6 +157,14 @@ export const DesignResumePage: React.FC = () => {
         })
       }
       onUploadPicture={() => fileInputRef.current?.click()}
+      onAdjustPicture={(src) =>
+        setCropRequest({
+          src,
+          fileName: "picture.jpg",
+          mimeType: "image/jpeg",
+          ownsSrc: false,
+        })
+      }
       onDeletePicture={handleDeletePicture}
       pictureUploading={pictureUploading}
       pictureEnabled={pictureEnabled}
@@ -158,9 +182,24 @@ export const DesignResumePage: React.FC = () => {
         className="hidden"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
+          // Reset so picking the same file again re-opens the cropper.
+          event.currentTarget.value = "";
           if (file) {
-            void handleUploadPicture(file);
+            setCropRequest({
+              src: URL.createObjectURL(file),
+              fileName: file.name,
+              mimeType: file.type,
+              ownsSrc: true,
+            });
           }
+        }}
+      />
+      <PictureCropDialog
+        request={cropRequest}
+        aspect={pictureAspect}
+        onCancel={closeCropDialog}
+        onConfirm={async (file) => {
+          if (await handleUploadPicture(file)) closeCropDialog();
         }}
       />
       <input

@@ -44,6 +44,7 @@ type DesignResumeRailProps = {
   ) => void;
   onOpenDialog: (definition: ItemDefinition, index: number | null) => void;
   onUploadPicture: () => void;
+  onAdjustPicture: (src: string) => void;
   onDeletePicture: () => void;
   pictureUploading: boolean;
   pictureEnabled: boolean;
@@ -151,6 +152,7 @@ export function DesignResumeRail({
   onUpdateResumeJson,
   onOpenDialog,
   onUploadPicture,
+  onAdjustPicture,
   onDeletePicture,
   pictureUploading,
   pictureEnabled,
@@ -471,6 +473,7 @@ export function DesignResumeRail({
             pictureEnabled={pictureEnabled}
             pictureDisabledReason={pictureDisabledReason}
             onUploadPicture={onUploadPicture}
+            onAdjustPicture={onAdjustPicture}
             onDeletePicture={onDeletePicture}
             onUpdatePicture={updatePicture}
           />
@@ -530,6 +533,7 @@ export function DesignResumeRail({
           pictureEnabled={pictureEnabled}
           pictureDisabledReason={pictureDisabledReason}
           onUploadPicture={onUploadPicture}
+          onAdjustPicture={onAdjustPicture}
           onDeletePicture={onDeletePicture}
           onUpdatePicture={updatePicture}
         />

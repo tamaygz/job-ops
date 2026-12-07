@@ -68,12 +68,14 @@ describe("BasicsCustomFieldsSection", () => {
       new Blob(["image"], { type: "image/png" }),
     );
 
+    const onAdjustPicture = vi.fn();
     const { unmount } = render(
       <PictureSection
         picture={{ url: "/api/design-resume/assets/asset-1/content" }}
         pictureUploading={false}
         pictureEnabled={true}
         onUploadPicture={vi.fn()}
+        onAdjustPicture={onAdjustPicture}
         onDeletePicture={vi.fn()}
         onUpdatePicture={vi.fn()}
       />,
@@ -88,6 +90,10 @@ describe("BasicsCustomFieldsSection", () => {
     expect(mocks.getDesignResumeAssetContentBlob).toHaveBeenCalledWith(
       "/api/design-resume/assets/asset-1/content",
     );
+
+    // "Adjust" re-crops the picture that is already uploaded.
+    screen.getByRole("button", { name: /adjust/i }).click();
+    expect(onAdjustPicture).toHaveBeenCalledWith("blob:preview");
 
     unmount();
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:preview");
