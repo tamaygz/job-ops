@@ -10,9 +10,9 @@ describe("extractSalaryRanges", () => {
     expect(matches).toHaveLength(1);
     expect(matches[0]).toMatchObject({
       currency: "USD",
-      minAmount: 120,
-      maxAmount: 150,
-      payInterval: null,
+      minAmount: 120000,
+      maxAmount: 150000,
+      payInterval: "annual",
     });
   });
 
@@ -24,10 +24,41 @@ describe("extractSalaryRanges", () => {
     expect(matches).toHaveLength(1);
     expect(matches[0]).toMatchObject({
       currency: "USD",
-      minAmount: 95,
-      maxAmount: 95,
+      minAmount: 95000,
+      maxAmount: 95000,
       payInterval: "annual",
     });
+  });
+
+  it.each([
+    ["45.000€ - 55.000€", 45000, 55000, "EUR", null],
+    ["€60.000 – €80.000", 60000, 80000, "EUR", null],
+    ["£50,000 - £60,000", 50000, 60000, "GBP", null],
+    ["EUR 60k - 80k", 60000, 80000, "EUR", null],
+    ["$60k-$80k", 60000, 80000, "USD", null],
+    ["60 - 80k EUR", 60000, 80000, "EUR", null],
+    ["45,5k € - 50k €", 45500, 50000, "EUR", null],
+    ["45.000 a 55.000 € brutto al año", 45000, 55000, "EUR", "annual"],
+    ["50.000 bis 60.000 EUR pro Jahr", 50000, 60000, "EUR", "annual"],
+    ["USD 30 to 40 per hour", 30, 40, "USD", "hourly"],
+  ])("parses %j", (text, minAmount, maxAmount, currency, payInterval) => {
+    expect(extractSalaryRanges(text)).toEqual([
+      { minAmount, maxAmount, currency, payInterval },
+    ]);
+  });
+
+  it("never reads bare years as salaries", () => {
+    expect(
+      extractSalaryRanges("Founded 2019, roadmap 2024 - 2025, since 2019."),
+    ).toEqual([]);
+    expect(extractSalaryRanges("In 2024 - €50k bonus")).toEqual([
+      {
+        minAmount: 50000,
+        maxAmount: 50000,
+        currency: "EUR",
+        payInterval: null,
+      },
+    ]);
   });
 });
 
