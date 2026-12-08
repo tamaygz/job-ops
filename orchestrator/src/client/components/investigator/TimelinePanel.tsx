@@ -18,6 +18,8 @@ function getEventTone(eventType: TimelineEventType): string {
   switch (eventType) {
     case "run_failed":
       return "border-rose-500/30 bg-rose-500/5";
+    case "run_cancelled":
+      return "border-zinc-500/30 bg-zinc-500/5";
     case "run_partial_failed":
       return "border-orange-500/30 bg-orange-500/5";
     case "run_completed":

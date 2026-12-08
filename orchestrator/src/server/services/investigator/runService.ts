@@ -117,11 +117,10 @@ export async function cancelRun(
     throw notFound(`Run ${runId} not found after cancel attempt`);
   }
 
-  // No run_cancelled event type defined in v1; record via run_failed with user_cancelled reason
   await writeEvent(
     dossierId,
-    "run_failed",
-    { runKind: run.runKind, runId, reason: "user_cancelled" },
+    "run_cancelled",
+    { runKind: run.runKind, runId },
     { runId, occurredAt: nowSeconds() },
   );
 

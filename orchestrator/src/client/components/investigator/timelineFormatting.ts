@@ -10,6 +10,7 @@ export const EVENT_LABELS: Record<TimelineEventType, string> = {
   run_completed: "Research run completed",
   run_partial_failed: "Research run partially failed",
   run_failed: "Research run failed",
+  run_cancelled: "Research run cancelled",
   source_saved: "Source saved",
   source_reviewed: "Source reviewed",
   person_saved: "Person saved",

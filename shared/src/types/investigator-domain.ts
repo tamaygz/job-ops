@@ -82,6 +82,7 @@ export const TimelineEventType = {
   run_completed: "run_completed",
   run_partial_failed: "run_partial_failed",
   run_failed: "run_failed",
+  run_cancelled: "run_cancelled",
   source_saved: "source_saved",
   source_reviewed: "source_reviewed",
   person_saved: "person_saved",

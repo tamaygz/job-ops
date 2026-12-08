@@ -689,7 +689,7 @@ describe.sequential("database migrations", () => {
     );
   });
 
-  it("rebuilds legacy investigator timeline table to allow fetched/query events", async () => {
+  it("rebuilds legacy investigator timeline table to allow fetched/query/cancelled events", async () => {
     tempDir = await mkdtemp(join(tmpdir(), "job-ops-migrate-"));
     const script = `
       import { join } from "node:path";
@@ -746,6 +746,12 @@ describe.sequential("database migrations", () => {
           "INSERT INTO investigator_timeline_events(id, tenant_id, dossier_id, event_type, payload, occurred_at) VALUES (?, ?, ?, ?, ?, ?)",
         )
         .run("evt-new-2", "tenant_default", "dossier-1", "search_queried", "{}", 3);
+
+      migratedDb
+        .prepare(
+          "INSERT INTO investigator_timeline_events(id, tenant_id, dossier_id, event_type, payload, occurred_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run("evt-new-3", "tenant_default", "dossier-1", "run_cancelled", "{}", 4);
 
       const indexes = migratedDb
         .prepare("PRAGMA index_list(investigator_timeline_events)")

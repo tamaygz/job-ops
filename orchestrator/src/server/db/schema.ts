@@ -1402,6 +1402,7 @@ export const investigatorTimelineEvents = sqliteTable(
         "run_completed",
         "run_partial_failed",
         "run_failed",
+        "run_cancelled",
         "source_saved",
         "source_reviewed",
         "person_saved",
