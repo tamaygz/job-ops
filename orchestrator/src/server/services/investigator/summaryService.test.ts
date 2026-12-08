@@ -225,8 +225,8 @@ describe("investigator summaryService", () => {
     expect(promptWithoutQuestion).not.toContain("## Driving Research Question");
   });
 
-  it("caps prompt source and excerpt settings at required maximums", () => {
-    const sources = Array.from({ length: 12 }, (_, i) => ({
+  it("honors source and excerpt settings up to the registry limits", () => {
+    const sources = Array.from({ length: 22 }, (_, i) => ({
       id: `source-${i + 1}`,
       tenantId: "tenant-1",
       dossierId: "dossier-1",
@@ -235,7 +235,7 @@ describe("investigator summaryService", () => {
       title: `Source ${i + 1}`,
       url: null,
       sourceHost: null,
-      capturedExcerpt: "A".repeat(700),
+      capturedExcerpt: "A".repeat(2500),
       retrievedAt: 0,
       reviewState: "verified",
       reviewerNote: null,
@@ -245,13 +245,14 @@ describe("investigator summaryService", () => {
     })) as InvestigatorSource[];
 
     const prompt = buildSummaryPrompt("Acme", null, sources, "company_brief", {
-      sourceLimit: 25,
-      excerptMaxChars: 900,
+      sourceLimit: 20,
+      excerptMaxChars: 2000,
     });
 
-    expect(prompt).toContain("[10]");
-    expect(prompt).not.toContain("[11]");
-    expect(prompt).not.toContain("A".repeat(501));
+    expect(prompt).toContain("[20]");
+    expect(prompt).not.toContain("[21]");
+    expect(prompt).toContain("A".repeat(2000));
+    expect(prompt).not.toContain("A".repeat(2001));
   });
 
   it("throws and saves nothing when the LLM payload is invalid", async () => {

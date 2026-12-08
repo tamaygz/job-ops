@@ -44,9 +44,6 @@ type InvestigatorSummarySettings = {
   systemPromptTemplate: string;
 };
 
-const MAX_PROMPT_SOURCE_LIMIT = 10;
-const MAX_PROMPT_EXCERPT_MAX_CHARS = 500;
-
 const SUMMARY_SCHEMA: JsonSchemaDefinition = {
   name: "investigator_summary",
   schema: {
@@ -112,14 +109,7 @@ export function buildSummaryPrompt(
   context?: { industry?: string | null; notes?: string | null },
 ): string {
   const typeName = summaryType.replace(/_/g, " ");
-  const sourceLimit = Math.max(
-    0,
-    Math.min(options.sourceLimit, MAX_PROMPT_SOURCE_LIMIT),
-  );
-  const excerptMaxChars = Math.max(
-    1,
-    Math.min(options.excerptMaxChars, MAX_PROMPT_EXCERPT_MAX_CHARS),
-  );
+  const { sourceLimit, excerptMaxChars } = options;
   const industry = context?.industry?.trim() || "Not provided";
   const notes = context?.notes?.trim() || "Not provided";
   const header = `Generate a ${typeName} for ${companyName}${companyUrl ? ` (${companyUrl})` : ""}.`;
