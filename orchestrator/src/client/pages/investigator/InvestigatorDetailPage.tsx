@@ -9,6 +9,7 @@ import { useUpdateDossier } from "@client/hooks/queries/useInvestigatorMutations
 import {
   useDossier,
   useRuns,
+  useSources,
 } from "@client/hooks/queries/useInvestigatorQueries";
 import { showErrorToast } from "@client/lib/error-toast";
 import {
@@ -16,11 +17,13 @@ import {
   Building2,
   ChevronDown,
   ExternalLink,
+  ListChecks,
   Loader2,
   Play,
 } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -72,6 +75,9 @@ export const InvestigatorDetailPage: React.FC = () => {
   const { data: dossier, isLoading, error } = useDossier(dossierId);
 
   const { data: runs, isLoading: runsLoading } = useRuns(dossierId);
+  const { data: sources } = useSources(dossierId);
+  const unreviewedCount =
+    sources?.filter((s) => s.reviewState === "unreviewed").length ?? 0;
 
   // 404 / error state
   if (error) {
@@ -214,6 +220,32 @@ export const InvestigatorDetailPage: React.FC = () => {
             onStartRun={() => setStartRunOpen(true)}
           />
         )}
+
+        {unreviewedCount > 0 && activeTab !== "sources" ? (
+          <Alert>
+            <ListChecks />
+            <AlertTitle>
+              {unreviewedCount} source{unreviewedCount === 1 ? "" : "s"} waiting
+              for review
+            </AlertTitle>
+            <AlertDescription className="space-y-2">
+              <p>
+                Summaries already use sources from the company's own site and
+                your linked jobs. Everything else found by search is ignored
+                until you confirm it matches this company. Mark matching sources
+                Verified or Low confidence so summaries and later runs work as
+                intended.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setActiveTab("sources")}
+              >
+                Review sources
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         {/* Tabs */}
         <Tabs

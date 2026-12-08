@@ -93,19 +93,23 @@ After a run completes, candidate sources appear in the **Sources** panel.
 For each source:
 
 - Read the excerpt.
-- Mark it **Verified** or **Low confidence** to use it, or **Rejected** to discard it.
-- Only **Verified** and **Low confidence** sources feed summaries.
+- Click the checkmark to mark it **Verified**, or pick **Low confidence** or **Rejected** from the dropdown.
 
-Unreviewed sources do not affect summaries. A run completes without a summary until the dossier has at least one source marked **Verified** or **Low confidence**. The check covers the whole dossier, not just the current run's sources. Once you have marked one, regenerate the summary.
+Summaries use two kinds of source:
+
+- **High-confidence sources, even unreviewed:** pages from the company's own site (its domain or a subdomain, matched against the dossier's company URL), your linked job postings and your manual notes.
+- **Everything else** (third-party search results, profiles, news) only once you mark it **Verified** or **Low confidence**.
+
+**Rejected** and **Outdated** sources never feed summaries. While a dossier has unreviewed sources, a banner at the top of the dossier asks you to confirm the matching ones and links to the **Sources** panel. A run completes without a summary only if the dossier has no usable source at all.
 
 ### Generate and read summaries
 
-Summaries are AI-generated briefs derived from the dossier's sources marked **Verified** or **Low confidence**.
+Summaries are AI-generated briefs derived from the dossier's reviewed sources plus its unreviewed high-confidence sources (see above). Each source in the prompt carries its review state.
 
 You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many reviewed sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations.
 
 1. In the dossier, open the **Summary** panel.
-2. Click **Regenerate Summary** to produce a fresh summary from those sources. If none is marked yet, JobOps refuses and asks you to mark at least one source **Verified** or **Low confidence**.
+2. Click **Regenerate Summary** to produce a fresh summary from those sources. If the dossier has no usable source, JobOps refuses and asks you to mark at least one source **Verified** or **Low confidence**.
 3. Read and evaluate the output.
 
 If the AI call fails, JobOps shows an error and keeps the previous summary. During a research run, a failed summary marks the run as partially failed; the other phases' results are kept.
@@ -211,7 +215,7 @@ Extracts salary data from existing sources. No external network calls. Uses:
 
 ### Summary phase (LLM call)
 
-Generates AI summaries from sources marked **Verified** or **Low confidence**. Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of up to 50 people in the dossier, recruiters and hiring managers first; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
+Generates AI summaries from sources marked **Verified** or **Low confidence** and from unreviewed high-confidence sources (company site, linked jobs, manual notes). Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of up to 50 people in the dossier, recruiters and hiring managers first; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
 
 - Company Brief → `company_brief`, `interview_angles`
 - People Scan → `people_brief`
@@ -304,7 +308,7 @@ If you created dossiers at different points under slightly different company nam
 
 ### Summary does not reflect recent sources
 
-Summaries are generated only from sources marked **Verified** or **Low confidence**. If you recently marked new sources, regenerate the summary.
+Third-party sources only reach summaries once you mark them **Verified** or **Low confidence**. If you recently marked new sources, regenerate the summary.
 
 **Fix:** Open the Summary panel and click **Regenerate Summary**.
 

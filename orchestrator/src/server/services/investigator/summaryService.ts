@@ -138,15 +138,50 @@ export function buildSummaryPrompt(
   return `${header}${questionSection}${peopleSection}\n\n## Sources\n${excerpts || "No sources available."}`;
 }
 
-function isReviewed(source: InvestigatorSource): boolean {
+// Sources the run can vouch for without a human: the company's own site,
+// the user's linked jobs and their own notes.
+const FIRST_PARTY_SOURCE_TYPES = new Set<InvestigatorSource["sourceType"]>([
+  "company_site",
+  "job_metadata",
+  "manual_note",
+]);
+
+function hostOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/** Reviewed sources, plus unreviewed ones that are first-party (high confidence). */
+export function isSummarySource(
+  source: InvestigatorSource,
+  companyUrl: string | null,
+): boolean {
+  if (
+    source.reviewState === "verified" ||
+    source.reviewState === "low_confidence"
+  ) {
+    return true;
+  }
+  if (source.reviewState !== "unreviewed") return false;
+  if (FIRST_PARTY_SOURCE_TYPES.has(source.sourceType)) return true;
+  const companyHost = hostOf(companyUrl);
+  const host = source.sourceHost?.toLowerCase().replace(/^www\./, "");
   return (
-    source.reviewState === "verified" || source.reviewState === "low_confidence"
+    !!companyHost &&
+    !!host &&
+    (host === companyHost || host.endsWith(`.${companyHost}`))
   );
 }
 
-export async function hasReviewedSources(dossierId: string): Promise<boolean> {
+export async function hasSummarySources(dossierId: string): Promise<boolean> {
+  const dossier = await dossierRepo.findById(dossierId);
+  if (!dossier) return false;
   const sources = await sourceRepo.findByDossier(dossierId);
-  return sources.some(isReviewed);
+  return sources.some((s) => isSummarySource(s, dossier.companyUrl));
 }
 
 export async function regenerateSummary(
@@ -159,10 +194,17 @@ export async function regenerateSummary(
   if (!dossier) throw notFound("Dossier not found");
 
   const allSources = await sourceRepo.findByDossier(dossierId);
-  const sources = allSources.filter(isReviewed);
+  // Reviewed first, so unreviewed company pages can't push them past the source limit.
+  const sources = allSources
+    .filter((s) => isSummarySource(s, dossier.companyUrl))
+    .sort(
+      (a, b) =>
+        Number(a.reviewState === "unreviewed") -
+        Number(b.reviewState === "unreviewed"),
+    );
   if (sources.length === 0) {
     throw unprocessableEntity(
-      "Mark at least one source Verified or Low confidence before generating a summary.",
+      "No usable sources yet. Mark at least one source Verified or Low confidence before generating a summary.",
     );
   }
   const summarySettings = await loadInvestigatorSummarySettings();

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   useDossier: vi.fn(),
   useRuns: vi.fn(),
+  useSources: vi.fn(),
   useStartRun: vi.fn(),
   useUpdateDossier: vi.fn(),
   useCancelRun: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
 vi.mock("@client/hooks/queries/useInvestigatorQueries", () => ({
   useDossier: mocks.useDossier,
   useRuns: mocks.useRuns,
+  useSources: mocks.useSources,
 }));
 
 vi.mock("@client/hooks/queries/useInvestigatorMutations", () => ({
@@ -128,6 +130,7 @@ const renderPage = () => renderWithQueryClient(<InvestigatorDetailPage />);
 describe("InvestigatorDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.useSources.mockReturnValue({ data: [] });
     mocks.useStartRun.mockReturnValue({
       mutateAsync: vi.fn(),
       isPending: false,
@@ -241,5 +244,38 @@ describe("InvestigatorDetailPage", () => {
         input: { status: "archived" },
       }),
     );
+  });
+
+  it("shows a review banner for unreviewed sources that opens the Sources tab", async () => {
+    mocks.useDossier.mockReturnValue({
+      data: {
+        id: "dossier-1",
+        companyName: "Acme Corp",
+        companyUrl: null,
+        status: "active",
+        tags: [],
+      },
+      isLoading: false,
+      error: null,
+    });
+    mocks.useRuns.mockReturnValue({ data: [], isLoading: false });
+    mocks.useSources.mockReturnValue({
+      data: [
+        { id: "s1", reviewState: "unreviewed" },
+        { id: "s2", reviewState: "unreviewed" },
+        { id: "s3", reviewState: "verified" },
+      ],
+    });
+
+    renderPage();
+
+    expect(
+      screen.getByText("2 sources waiting for review"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review sources" }));
+    expect(await screen.findByTestId("sources-panel")).toBeInTheDocument();
+    expect(
+      screen.queryByText("2 sources waiting for review"),
+    ).not.toBeInTheDocument();
   });
 });

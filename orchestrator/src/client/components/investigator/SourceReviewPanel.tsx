@@ -15,6 +15,7 @@ import type {
 import { SourceType as SourceTypeValues } from "@shared/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -266,6 +267,19 @@ const SourceCard: React.FC<SourceCardProps> = ({ source, dossierId }) => {
           </SelectContent>
         </Select>
 
+        {/* Quick verify */}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0 text-muted-foreground hover:text-emerald-400 disabled:opacity-30"
+          aria-label="Mark source verified"
+          title="Mark verified"
+          disabled={isVerified}
+          onClick={() => handleReviewStateChange("verified")}
+        >
+          <Check className="h-3.5 w-3.5" />
+        </Button>
+
         {/* Delete */}
         {confirmDelete ? (
           <div className="flex items-center gap-1 text-xs">
@@ -292,6 +306,7 @@ const SourceCard: React.FC<SourceCardProps> = ({ source, dossierId }) => {
             variant="ghost"
             size="icon"
             className="h-7 w-7 shrink-0 text-muted-foreground hover:text-rose-400"
+            aria-label="Delete source"
             onClick={() => setConfirmDelete(true)}
           >
             <Trash2 className="h-3.5 w-3.5" />

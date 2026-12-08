@@ -15,7 +15,7 @@ export async function runSummaryPhase(
   let createdCount = 0;
   const failures: string[] = [];
 
-  if (!(await summaryService.hasReviewedSources(context.dossierId))) {
+  if (!(await summaryService.hasSummarySources(context.dossierId))) {
     context.reportProgress({
       runId: context.runId,
       dossierId: context.dossierId,
