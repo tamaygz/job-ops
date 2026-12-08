@@ -108,18 +108,11 @@ export function buildSummaryPrompt(
     "excerptMaxChars" | "sourceLimit"
   > = DEFAULT_SUMMARY_SETTINGS,
   researchQuestion?: string | null,
-  context?: {
-    industry?: string | null;
-    notes?: string | null;
-    people?: InvestigatorPerson[];
-  },
+  context?: { people?: InvestigatorPerson[] },
 ): string {
   const typeName = summaryType.replace(/_/g, " ");
   const { sourceLimit, excerptMaxChars } = options;
-  const industry = context?.industry?.trim() || "Not provided";
-  const notes = context?.notes?.trim() || "Not provided";
   const header = `Generate a ${typeName} for ${companyName}${companyUrl ? ` (${companyUrl})` : ""}.`;
-  const companyContext = `## Company Context\n- Name: ${companyName}\n- Industry: ${industry}\n- Notes: ${notes}`;
   const questionSection = researchQuestion
     ? `\n\n## Driving Research Question\n${researchQuestion}\n\nPrioritise answering this question in your analysis while still covering the general ${typeName}.`
     : "";
@@ -141,7 +134,7 @@ export function buildSummaryPrompt(
       }`
     : "";
 
-  return `${header}\n\n${companyContext}${questionSection}${peopleSection}\n\n## Sources\n${excerpts || "No sources available."}`;
+  return `${header}${questionSection}${peopleSection}\n\n## Sources\n${excerpts || "No sources available."}`;
 }
 
 function isReviewed(source: InvestigatorSource): boolean {
@@ -163,11 +156,6 @@ export async function regenerateSummary(
 ): Promise<InvestigatorSummary> {
   const dossier = await dossierRepo.findById(dossierId);
   if (!dossier) throw notFound("Dossier not found");
-  const dossierRecord = dossier as unknown as Record<string, unknown>;
-  const industry =
-    typeof dossierRecord.industry === "string" ? dossierRecord.industry : null;
-  const notes =
-    typeof dossierRecord.notes === "string" ? dossierRecord.notes : null;
 
   const allSources = await sourceRepo.findByDossier(dossierId);
   const sources = allSources.filter(isReviewed);
@@ -190,7 +178,7 @@ export async function regenerateSummary(
     summaryType,
     summarySettings,
     researchQuestion,
-    { industry, notes, people },
+    { people },
   );
 
   // No row on failure, so the previous summary stays the latest.
