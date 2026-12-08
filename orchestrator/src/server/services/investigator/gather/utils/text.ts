@@ -32,6 +32,7 @@ const TITLE_KEYWORDS = [
   // Not bare "talent", "engineering", "product" or "people": as department
   // words they turn nav links ("Open Positions - Engineering") into people.
   "talent acquisition",
+  "geschäftsführer",
 ] as const;
 
 // One capitalised name word, allowing "O'Neil" and "Anne-Marie"; no `i` flag so
@@ -48,6 +49,17 @@ const NAME_TITLE_REGEX = new RegExp(
 // "Head of Engineering" on the next line).
 const NAME_LINE_REGEX = new RegExp(String.raw`^${NAME}$`, "u");
 const MAX_CARD_TITLE_CHARS = 80;
+
+// Legal notice (Impressum) lines: "Geschäftsführer: Max Mustermann",
+// "Geschäftsführung: A, B und C", "Vertreten durch: ...", "Managing Director: ...".
+// Names may follow on the next line; the list is split in code to stay linear.
+const IMPRINT_REGEX =
+  /\b(Geschäftsführer(?:in)?|Geschäftsführung|Vertreten durch|Managing Directors?)\s*:\s*(\S[^\n]{0,200})/gu;
+const IMPRINT_NAME_SEPARATOR = /,|;|&|\bund\b|\band\b/u;
+const NAME_AT_START_REGEX = new RegExp(
+  String.raw`^${NAME}(?![\p{L}\p{N}])`,
+  "u",
+);
 
 const TITLE_PREFIX_REGEX = new RegExp(
   String.raw`\b(CEO|CTO|CFO|COO|Chief(?:\s+\p{Lu}\p{Ll}+){0,4}?\s+Officer|Chief of Staff|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Hiring Manager)[:,]?\s+(${NAME})(?![\p{L}\p{N}])`,
@@ -109,6 +121,16 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
     add(match[2] ?? "", match[1] ?? "");
   }
 
+  for (const match of text.matchAll(IMPRINT_REGEX)) {
+    const title = match[1].startsWith("Managing")
+      ? "Managing Director"
+      : "Geschäftsführer";
+    for (const part of match[2].split(IMPRINT_NAME_SEPARATOR)) {
+      const name = part.trim().match(NAME_AT_START_REGEX)?.[0];
+      if (name) add(name, title);
+    }
+  }
+
   const lines = text
     .split("\n")
     .map((line) => line.trim())
@@ -158,6 +180,7 @@ export function inferPersonType(title: string): PersonType {
     lower.includes("coo") ||
     lower.includes("vp") ||
     lower.includes("director") ||
+    lower.includes("geschäftsführ") ||
     lower.includes("head")
   ) {
     return "executive";

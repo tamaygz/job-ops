@@ -191,7 +191,7 @@ The sources phase is the only non-LLM phase that makes outbound network requests
 | Provider | ID | Retrieval mode | What it does | Timeline event |
 |---|---|---|---|---|
 | **Linked jobs** | `linked_jobs` | Internal (DB) | Reads jobs already linked to the dossier and saves their metadata as sources. No external network calls. | `source_saved` |
-| **Company site** | `company_site` | Direct HTTP fetch | Fetches the dossier's company URL plus common subpaths (`/about`, `/about-us`, `/company`, `/team`, `/careers`, `/jobs`, `/contact`). Extracts page text and saves as sources. | `url_fetched` per page, then `source_saved` |
+| **Company site** | `company_site` | Direct HTTP fetch | Fetches the dossier's company URL plus common subpaths (`/about`, `/about-us`, `/company`, `/team`, `/our-team`, `/about/team`, `/about-us/team`, `/people`, `/leadership`, `/management`, `/careers`, `/jobs`, `/contact`, `/impressum`, `/imprint`), four at a time. Up to 6 more same-host pages linked from the homepage or `/about` are fetched when their path or link text looks like a people page (team, leadership, management, people, about, founders, imprint, our story). Extracts page text (up to 20,000 characters per page) and saves as sources. | `url_fetched` per page, then `source_saved` |
 | **Web search** | `web_search` | Web search APIs | Queries external search providers (Bing, Brave, SearXNG) for the company name. Saves search result snippets as sources. | `search_queried` with per-provider outcomes, then `source_saved` per result |
 
 All three are enabled by default. You can change which providers run in **Settings → Investigator → Source providers**.
@@ -200,7 +200,7 @@ All three are enabled by default. You can change which providers run in **Settin
 
 Parses already-saved source text for people names and titles. No external network calls. Uses:
 
-- **Source text extraction** (`source_text`): regex-based extraction of person candidates from source excerpts. It reads "Name - Title" and "Title Name" phrases and team-card layouts where a name line is followed by a title line. Company site pages keep their block structure (headings, paragraphs, list items become separate lines), and schema.org JSON-LD `Person` entries (including an organization's founders and employees) are added to the excerpt as "Name - Title" lines.
+- **Source text extraction** (`source_text`): regex-based extraction of person candidates from source excerpts. It reads "Name - Title" and "Title Name" phrases and team-card layouts where a name line is followed by a title line. Legal-notice lines such as "Geschäftsführer: Max Mustermann", "Geschäftsführung: A, B", "Vertreten durch: …" and "Managing Director: …" become people with the title Geschäftsführer or Managing Director. Company site pages keep their block structure (headings, paragraphs, list items become separate lines), and schema.org JSON-LD `Person` entries (including an organization's founders and employees) are added to the excerpt as "Name - Title" lines.
 
 ### Salary phase (internal only)
 

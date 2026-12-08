@@ -45,4 +45,14 @@ describe("extractTextFromHtml", () => {
       "Max Mustermann - Founder\nAnna Schmidt - CTO\n\nWelcome to Acme.",
     );
   });
+
+  it("returns absolute links, including navigation links", () => {
+    const { links } = extractTextFromHtml(
+      '<nav><a href="/our-team"> Our  Team </a></nav><main><p>Hi</p></main>',
+      "https://acme.com/about",
+    );
+    expect(links).toEqual([
+      { url: "https://acme.com/our-team", text: "Our Team" },
+    ]);
+  });
 });

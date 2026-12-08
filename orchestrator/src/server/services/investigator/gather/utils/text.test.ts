@@ -188,6 +188,35 @@ describe("extractPeopleCandidates", () => {
     expect(extractPeopleCandidates(text)).toEqual([]);
   });
 
+  it.each([
+    [
+      "Impressum\nGeschäftsführer: Max Mustermann\nHRB 12345",
+      [{ fullName: "Max Mustermann", title: "Geschäftsführer" }],
+    ],
+    [
+      "Geschäftsführung: Anna Schmidt, Bob Jones und Eva Maria Klein",
+      [
+        { fullName: "Anna Schmidt", title: "Geschäftsführer" },
+        { fullName: "Bob Jones", title: "Geschäftsführer" },
+        { fullName: "Eva Maria Klein", title: "Geschäftsführer" },
+      ],
+    ],
+    [
+      "Vertreten durch:\nJörg Müller\nSitz der Gesellschaft: Berlin",
+      [{ fullName: "Jörg Müller", title: "Geschäftsführer" }],
+    ],
+    [
+      "Managing Directors: Jane Doe & John Smith",
+      [
+        { fullName: "Jane Doe", title: "Managing Director" },
+        { fullName: "John Smith", title: "Managing Director" },
+      ],
+    ],
+    ["Geschäftsführer: die Gesellschafterversammlung", []],
+  ])("reads imprint managing directors from %j", (text, people) => {
+    expect(extractPeopleCandidates(text)).toEqual(people);
+  });
+
   it("stays fast on adversarial title text", () => {
     const text = "Chief Aa ".repeat(200_000 / 9);
     const start = performance.now();
