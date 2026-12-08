@@ -7,7 +7,7 @@
 - PRD: Company Intel — Listing Identity, Hiring Stats & People Graph
 - Version: 0.4 (owner-scoped privacy; coordinated with open fork/upstream work, see §8.6)
 - Date: 2026-12-08
-- Tracking: [Epic #69](https://github.com/tamaygz/job-ops/issues/69) (phases #70–#75, tasks #76–#112)
+- Tracking: [Epic #69](https://github.com/tamaygz/job-ops/issues/69) (phases #70–#75, tasks #76–#113)
 - Builds on: [Investigator PRD](./iinvestigator.prd.md), [Investigator design spec](./spec-design-investigator-feature.md)
 
 ### 1.2 Product summary
