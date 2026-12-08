@@ -9,7 +9,6 @@ vi.mock("@server/repositories/investigatorPeopleRepository", () => ({
 }));
 
 vi.mock("@server/repositories/investigatorSummaryRepository", () => ({
-  findLatest: vi.fn(),
   create: vi.fn(),
 }));
 

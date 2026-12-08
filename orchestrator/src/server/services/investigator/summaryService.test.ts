@@ -17,7 +17,6 @@ vi.mock("@server/repositories/investigatorPeopleRepository", () => ({
 }));
 
 vi.mock("@server/repositories/investigatorSummaryRepository", () => ({
-  findLatest: vi.fn(),
   create: vi.fn(),
 }));
 
@@ -138,8 +137,6 @@ describe("investigator summaryService", () => {
       },
     ] as InvestigatorSource[]);
 
-    vi.mocked(summaryRepo.findLatest).mockResolvedValue(null);
-
     const createdSummary: InvestigatorSummary = {
       id: "summary-1",
       tenantId: "tenant-1",
@@ -188,7 +185,6 @@ describe("investigator summaryService", () => {
       expect.objectContaining({
         bodyMarkdown: "Configured summary body",
         title: "Company Brief",
-        version: 1,
       }),
     );
   });
@@ -283,7 +279,6 @@ describe("investigator summaryService", () => {
     vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
       { title: "S", capturedExcerpt: "x", reviewState: "verified" },
     ] as InvestigatorSource[]);
-    vi.mocked(summaryRepo.findLatest).mockResolvedValue(null);
     vi.mocked(timelineService.writeEvent).mockResolvedValue(undefined);
     vi.mocked(resolveLlmModel).mockResolvedValue("test-model");
     vi.mocked(createConfiguredLlmService).mockResolvedValue({

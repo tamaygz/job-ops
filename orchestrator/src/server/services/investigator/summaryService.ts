@@ -183,9 +183,6 @@ export async function regenerateSummary(
       ? undefined
       : await peopleRepo.findByDossier(dossierId);
 
-  const existing = await summaryRepo.findLatest(dossierId, summaryType);
-  const version = (existing?.version ?? 0) + 1;
-
   const prompt = buildSummaryPrompt(
     dossier.companyName,
     dossier.companyUrl,
@@ -254,7 +251,6 @@ export async function regenerateSummary(
     bodyMarkdown,
     factsJson,
     hypothesesJson,
-    version,
   });
 
   await writeEvent(

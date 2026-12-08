@@ -315,6 +315,47 @@ describe.sequential("Summaries API routes", () => {
     expect(companyBrief?.version).toBe(2);
   });
 
+  it("after a merge, the newest summary is latest even with a lower version", async () => {
+    const mergedAway = await createDossier("Merged Away Co");
+    const oldRes = await regenerate(mergedAway);
+    const { data: old } = (await oldRes.json()) as {
+      data: InvestigatorSummary;
+    };
+    for (const bodyMarkdown of ["Edit 1", "Edit 2"]) {
+      await fetch(dossiersUrl(`/${mergedAway}/summaries/${old.id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bodyMarkdown }),
+      });
+    }
+
+    const kept = await createDossier("Kept Co");
+    const newRes = await regenerate(kept);
+    const { data: newer } = (await newRes.json()) as {
+      data: InvestigatorSummary;
+    };
+    expect(newer.version).toBe(1);
+
+    const mergeRes = await fetch(dossiersUrl(`/${kept}/merge`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceDossierId: mergedAway, confirm: true }),
+    });
+    expect(mergeRes.status).toBe(200);
+
+    const res = await fetch(dossiersUrl(`/${kept}/summaries?latest=true`));
+    const { data: latest } = (await res.json()) as {
+      data: InvestigatorSummary[];
+    };
+    expect(latest.map((s) => s.id)).toEqual([newer.id]);
+
+    const nextRes = await regenerate(kept);
+    const { data: next } = (await nextRes.json()) as {
+      data: InvestigatorSummary;
+    };
+    expect(next.version).toBe(4);
+  });
+
   // ---------------------------------------------------------------------------
   // PATCH /:summaryId — user edit
   // ---------------------------------------------------------------------------
