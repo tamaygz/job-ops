@@ -55,6 +55,7 @@ describe.sequential("Summaries API routes", () => {
 
   async function createDossier(
     companyName = "Summary Test Co",
+    { withReviewedSource = true } = {},
   ): Promise<string> {
     const res = await fetch(dossiersUrl(), {
       method: "POST",
@@ -62,10 +63,11 @@ describe.sequential("Summaries API routes", () => {
       body: JSON.stringify({ companyName }),
     });
     const json = (await res.json()) as { data: { id: string } };
+    if (withReviewedSource) await createSource(json.data.id);
     return json.data.id;
   }
 
-  async function _createSource(
+  async function createSource(
     dossierId: string,
     overrides: Partial<Record<string, unknown>> = {},
   ): Promise<InvestigatorSource> {
@@ -163,6 +165,20 @@ describe.sequential("Summaries API routes", () => {
       data: InvestigatorSummary[];
     };
     expect(all).toHaveLength(2);
+  });
+
+  it("regenerate returns 422 and saves nothing when no source is reviewed", async () => {
+    const dossierId = await createDossier("Unreviewed Co", {
+      withReviewedSource: false,
+    });
+    await createSource(dossierId, { reviewState: "unreviewed" });
+    const res = await regenerate(dossierId);
+    expect(res.status).toBe(422);
+    const listRes = await fetch(dossiersUrl(`/${dossierId}/summaries`));
+    const { data: all } = (await listRes.json()) as {
+      data: InvestigatorSummary[];
+    };
+    expect(all).toHaveLength(0);
   });
 
   it("returns 400 for invalid summaryType", async () => {

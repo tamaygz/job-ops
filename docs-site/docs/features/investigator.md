@@ -96,7 +96,7 @@ For each source:
 - Mark it **Accepted** to add it to the dossier, or **Rejected** to discard it.
 - Accepted sources become part of the permanent dossier record.
 
-Unreviewed sources do not affect summaries. Summary generation waits until you have reviewed the run's sources.
+Unreviewed sources do not affect summaries. Summary generation waits until you have reviewed the run's sources: if no source on the dossier is accepted yet, the run skips the summary step and shows **Summary waits for source review**. Regenerate the summary once you have accepted at least one source.
 
 ### Generate and read summaries
 
@@ -105,7 +105,7 @@ Summaries are AI-generated briefs derived from the accepted sources on the dossi
 You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many reviewed sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations.
 
 1. In the dossier, open the **Summary** panel.
-2. Click **Regenerate Summary** to produce a fresh summary from current accepted sources.
+2. Click **Regenerate Summary** to produce a fresh summary from current accepted sources. If no source is accepted yet, JobOps refuses and asks you to review a source first.
 3. Read and evaluate the output.
 
 You can also **promote a summary to job notes**: select the text you want to carry over, then use the **Promote to notes** button to choose which job should receive it as a note.

@@ -14,6 +14,17 @@ export async function runSummaryPhase(
   const summaryTypes = SUMMARY_TYPES_BY_RUN_KIND[context.runKind] ?? [];
   let createdCount = 0;
 
+  if (!(await summaryService.hasReviewedSources(context.dossierId))) {
+    context.reportProgress({
+      runId: context.runId,
+      dossierId: context.dossierId,
+      status: "running",
+      phase: "summary",
+      message: "Summary waits for source review",
+    });
+    return { createdCount };
+  }
+
   for (const summaryType of summaryTypes) {
     await summaryService.regenerateSummary(
       context.dossierId,

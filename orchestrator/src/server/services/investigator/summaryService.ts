@@ -1,4 +1,4 @@
-import { notFound } from "@infra/errors";
+import { notFound, unprocessableEntity } from "@infra/errors";
 import { sanitizeUnknown } from "@infra/sanitize";
 import * as dossierRepo from "@server/repositories/investigatorDossierRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
@@ -135,6 +135,17 @@ export function buildSummaryPrompt(
   return `${header}\n\n${companyContext}${questionSection}\n\n## Sources\n${excerpts || "No sources available."}`;
 }
 
+function isReviewed(source: InvestigatorSource): boolean {
+  return (
+    source.reviewState === "verified" || source.reviewState === "low_confidence"
+  );
+}
+
+export async function hasReviewedSources(dossierId: string): Promise<boolean> {
+  const sources = await sourceRepo.findByDossier(dossierId);
+  return sources.some(isReviewed);
+}
+
 export async function regenerateSummary(
   dossierId: string,
   summaryType: SummaryType,
@@ -150,9 +161,12 @@ export async function regenerateSummary(
     typeof dossierRecord.notes === "string" ? dossierRecord.notes : null;
 
   const allSources = await sourceRepo.findByDossier(dossierId);
-  const sources = allSources.filter(
-    (s) => s.reviewState === "verified" || s.reviewState === "low_confidence",
-  );
+  const sources = allSources.filter(isReviewed);
+  if (sources.length === 0) {
+    throw unprocessableEntity(
+      "Review at least one source before generating a summary",
+    );
+  }
   const summarySettings = await loadInvestigatorSummarySettings();
 
   const existing = await summaryRepo.findLatest(dossierId, summaryType);

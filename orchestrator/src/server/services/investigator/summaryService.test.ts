@@ -270,7 +270,9 @@ describe("investigator summaryService", () => {
       createdAt: "",
       updatedAt: "",
     });
-    vi.mocked(sourceRepo.findByDossier).mockResolvedValue([]);
+    vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
+      { title: "S", capturedExcerpt: "x", reviewState: "verified" },
+    ] as InvestigatorSource[]);
     vi.mocked(summaryRepo.findLatest).mockResolvedValue(null);
     vi.mocked(summaryRepo.create).mockResolvedValue({
       id: "summary-1",
@@ -311,5 +313,23 @@ describe("investigator summaryService", () => {
       expect.objectContaining({ generationFailed: true }),
       expect.anything(),
     );
+  });
+
+  it("refuses to generate a summary when no source is reviewed", async () => {
+    vi.mocked(dossierRepo.findById).mockResolvedValue({
+      id: "dossier-1",
+      companyName: "Acme",
+      companyUrl: null,
+    } as never);
+    vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
+      { title: "S", capturedExcerpt: "x", reviewState: "unreviewed" },
+    ] as InvestigatorSource[]);
+
+    await expect(
+      regenerateSummary("dossier-1", "company_brief"),
+    ).rejects.toMatchObject({
+      status: 422,
+    });
+    expect(summaryRepo.create).not.toHaveBeenCalled();
   });
 });
