@@ -254,7 +254,7 @@ describe("investigator summaryService", () => {
     expect(prompt).not.toContain("A".repeat(501));
   });
 
-  it("gracefully falls back when parsed LLM summary payload is invalid", async () => {
+  it("throws and saves nothing when the LLM payload is invalid", async () => {
     vi.mocked(settingsRepo.getSetting).mockResolvedValue(null);
     vi.mocked(dossierRepo.findById).mockResolvedValue({
       id: "dossier-1",
@@ -274,21 +274,6 @@ describe("investigator summaryService", () => {
       { title: "S", capturedExcerpt: "x", reviewState: "verified" },
     ] as InvestigatorSource[]);
     vi.mocked(summaryRepo.findLatest).mockResolvedValue(null);
-    vi.mocked(summaryRepo.create).mockResolvedValue({
-      id: "summary-1",
-      tenantId: "tenant-1",
-      dossierId: "dossier-1",
-      runId: null,
-      summaryType: "company_brief",
-      title: "Company Brief",
-      bodyMarkdown: "(Generation failed)",
-      factsJson: [],
-      hypothesesJson: [],
-      reviewState: "draft",
-      version: 1,
-      createdAt: "",
-      updatedAt: "",
-    });
     vi.mocked(timelineService.writeEvent).mockResolvedValue(undefined);
     vi.mocked(resolveLlmModel).mockResolvedValue("test-model");
     vi.mocked(createConfiguredLlmService).mockResolvedValue({
@@ -298,21 +283,11 @@ describe("investigator summaryService", () => {
       }),
     } as unknown as Awaited<ReturnType<typeof createConfiguredLlmService>>);
 
-    await regenerateSummary("dossier-1", "company_brief");
-
-    expect(summaryRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        bodyMarkdown: "(Generation failed)",
-        factsJson: [],
-        hypothesesJson: [],
-      }),
-    );
-    expect(timelineService.writeEvent).toHaveBeenCalledWith(
-      "dossier-1",
-      "summary_saved",
-      expect.objectContaining({ generationFailed: true }),
-      expect.anything(),
-    );
+    await expect(
+      regenerateSummary("dossier-1", "company_brief"),
+    ).rejects.toMatchObject({ status: 502 });
+    expect(summaryRepo.create).not.toHaveBeenCalled();
+    expect(timelineService.writeEvent).not.toHaveBeenCalled();
   });
 
   it("refuses to generate a summary when no source is reviewed", async () => {

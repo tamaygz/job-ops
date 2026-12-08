@@ -108,6 +108,8 @@ You can tune the summary prompt globally in **Settings → Investigator**. That 
 2. Click **Regenerate Summary** to produce a fresh summary from current accepted sources. If no source is accepted yet, JobOps refuses and asks you to review a source first.
 3. Read and evaluate the output.
 
+If the AI call fails, JobOps shows an error and keeps the previous summary. During a research run, a failed summary marks the run as partially failed; the other phases' results are kept.
+
 You can also **promote a summary to job notes**: select the text you want to carry over, then use the **Promote to notes** button to choose which job should receive it as a note.
 
 ### Manage people records

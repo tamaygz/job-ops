@@ -1,5 +1,6 @@
-import { notFound, unprocessableEntity } from "@infra/errors";
-import { sanitizeUnknown } from "@infra/sanitize";
+import { notFound, unprocessableEntity, upstreamError } from "@infra/errors";
+import { logger } from "@infra/logger";
+import { sanitizeError, sanitizeUnknown } from "@infra/sanitize";
 import * as dossierRepo from "@server/repositories/investigatorDossierRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
 import * as summaryRepo from "@server/repositories/investigatorSummaryRepository";
@@ -20,8 +21,10 @@ import type {
   SummaryReviewState,
   SummaryType,
 } from "@shared/types";
-import type { JsonSchemaDefinition } from "../llm/types";
+import type { JsonSchemaDefinition, LlmResponse } from "../llm/types";
 import { writeEvent } from "./timelineService";
+
+const log = logger.child({ service: "summaryService" });
 
 const SUMMARY_TITLE: Record<SummaryType, string> = {
   company_brief: "Company Brief",
@@ -182,18 +185,26 @@ export async function regenerateSummary(
     { industry, notes },
   );
 
-  let bodyMarkdown = "(Generation failed)";
-  let factsJson: { statement: string; sourceIds: string[] }[] = [];
-  let hypothesesJson: { statement: string; sourceIds: string[] }[] = [];
-  let generationFailed = false;
-
+  // No row on failure, so the previous summary stays the latest.
+  const failed = (reason: unknown) => {
+    log.warn("Investigator summary generation failed", {
+      dossierId,
+      summaryType,
+      runId: runId ?? null,
+      reason: sanitizeUnknown(
+        reason instanceof Error ? sanitizeError(reason) : reason,
+      ),
+    });
+    return upstreamError("Summary generation failed");
+  };
+  let result: LlmResponse<LlmSummaryResponse>;
   try {
     const [model, llm] = await Promise.all([
       resolveLlmModel("default"),
       createConfiguredLlmService("default"),
     ]);
 
-    const result = await llm.callJson<LlmSummaryResponse>({
+    result = await llm.callJson<LlmSummaryResponse>({
       model,
       messages: [
         { role: "system", content: summarySettings.systemPromptTemplate },
@@ -202,30 +213,27 @@ export async function regenerateSummary(
       jsonSchema: SUMMARY_SCHEMA,
       maxRetries: 1,
     });
-
-    if (result.success && result.data) {
-      const sanitized = sanitizeUnknown(result.data) as Record<string, unknown>;
-      const summaryText =
-        typeof sanitized.summary === "string" ? sanitized.summary : "";
-      const facts = Array.isArray(sanitized.facts) ? sanitized.facts : [];
-      const hypotheses = Array.isArray(sanitized.hypotheses)
-        ? sanitized.hypotheses
-        : [];
-
-      bodyMarkdown = summaryText || "(Generation failed)";
-      generationFailed = !summaryText;
-      factsJson = (facts as string[])
-        .filter((f) => typeof f === "string")
-        .map((f) => ({ statement: f, sourceIds: [] }));
-      hypothesesJson = (hypotheses as string[])
-        .filter((h) => typeof h === "string")
-        .map((h) => ({ statement: h, sourceIds: [] }));
-    } else {
-      generationFailed = true;
-    }
-  } catch {
-    generationFailed = true;
+  } catch (error) {
+    throw failed(error);
   }
+  if (!result.success || !result.data) {
+    throw failed(result.success ? "empty response" : result.error);
+  }
+
+  const sanitized = sanitizeUnknown(result.data) as Record<string, unknown>;
+  const bodyMarkdown =
+    typeof sanitized.summary === "string" ? sanitized.summary : "";
+  if (!bodyMarkdown) throw failed("missing summary text");
+  const facts = Array.isArray(sanitized.facts) ? sanitized.facts : [];
+  const hypotheses = Array.isArray(sanitized.hypotheses)
+    ? sanitized.hypotheses
+    : [];
+  const factsJson = (facts as string[])
+    .filter((f) => typeof f === "string")
+    .map((f) => ({ statement: f, sourceIds: [] }));
+  const hypothesesJson = (hypotheses as string[])
+    .filter((h) => typeof h === "string")
+    .map((h) => ({ statement: h, sourceIds: [] }));
 
   const summary = await summaryRepo.create({
     dossierId,
@@ -241,7 +249,7 @@ export async function regenerateSummary(
   await writeEvent(
     dossierId,
     "summary_saved",
-    { summaryId: summary.id, generationFailed },
+    { summaryId: summary.id },
     { runId: runId ?? null, occurredAt: Math.floor(Date.now() / 1000) },
   );
 

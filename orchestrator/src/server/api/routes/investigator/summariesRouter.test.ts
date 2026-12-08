@@ -207,7 +207,13 @@ describe.sequential("Summaries API routes", () => {
   // LLM failure path
   // ---------------------------------------------------------------------------
 
-  it("returns graceful summary when LLM call fails", async () => {
+  it("returns 502 and keeps the previous summary when the LLM call fails", async () => {
+    const dossierId = await createDossier("LLM Fail Co");
+    const first = await regenerate(dossierId, "people_brief");
+    const { data: good } = (await first.json()) as {
+      data: InvestigatorSummary;
+    };
+
     const { createConfiguredLlmService } = await import(
       "@server/services/modelSelection"
     );
@@ -219,12 +225,16 @@ describe.sequential("Summaries API routes", () => {
         .mockResolvedValue({ success: false, error: "LLM unavailable" }),
     });
 
-    const dossierId = await createDossier("LLM Fail Co");
     const res = await regenerate(dossierId, "people_brief");
-    expect(res.status).toBe(201);
-    const { data: s } = (await res.json()) as { data: InvestigatorSummary };
-    expect(s.bodyMarkdown).toBe("(Generation failed)");
-    expect(s.factsJson).toHaveLength(0);
+    expect(res.status).toBe(502);
+
+    const listRes = await fetch(
+      dossiersUrl(`/${dossierId}/summaries?latest=true`),
+    );
+    const { data: latest } = (await listRes.json()) as {
+      data: InvestigatorSummary[];
+    };
+    expect(latest.map((s) => s.id)).toEqual([good.id]);
   });
 
   // ---------------------------------------------------------------------------
