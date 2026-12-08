@@ -29,10 +29,9 @@ const TITLE_KEYWORDS = [
   "manager",
   "hiring",
   "recruiter",
-  "talent",
-  "engineering",
-  "product",
-  "people",
+  // Not bare "talent", "engineering", "product" or "people": as department
+  // words they turn nav links ("Open Positions - Engineering") into people.
+  "talent acquisition",
 ] as const;
 
 // One capitalised name word, allowing "O'Neil" and "Anne-Marie"; no `i` flag so
@@ -46,7 +45,7 @@ const NAME_TITLE_REGEX = new RegExp(
 );
 
 const TITLE_PREFIX_REGEX = new RegExp(
-  String.raw`\b(CEO|CTO|CFO|COO|Chief(?:\s+\p{Lu}\p{Ll}+)*?\s+Officer|Chief of Staff|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Talent|Hiring Manager)\s+(${NAME})(?![\p{L}\p{N}])`,
+  String.raw`\b(CEO|CTO|CFO|COO|Chief(?:\s+\p{Lu}\p{Ll}+){0,4}?\s+Officer|Chief of Staff|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Hiring Manager)[:,]?\s+(${NAME})(?![\p{L}\p{N}])`,
   "gu",
 );
 
@@ -86,10 +85,9 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
   const seen = new Set<string>();
 
   for (const match of text.matchAll(NAME_TITLE_REGEX)) {
-    const fullName = match[1]?.trim() ?? "";
+    const fullName = cleanPersonName(match[1] ?? "");
     const title = match[2]?.trim() ?? "";
     if (!fullName || !title) continue;
-    if (!looksLikePersonName(fullName)) continue;
     if (!looksLikePersonTitle(title)) continue;
 
     const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
@@ -100,9 +98,8 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
 
   for (const match of text.matchAll(TITLE_PREFIX_REGEX)) {
     const title = match[1]?.trim() ?? "";
-    const fullName = match[2]?.trim() ?? "";
+    const fullName = cleanPersonName(match[2] ?? "");
     if (!fullName || !title) continue;
-    if (!looksLikePersonName(fullName)) continue;
     if (!looksLikePersonTitle(title)) continue;
 
     const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
@@ -118,13 +115,18 @@ function looksLikePersonTitle(title: string): boolean {
   return TITLE_KEYWORD_REGEX.test(title);
 }
 
-// Rejects "Our Product", "Barcelona Office", "Head Engineering" and the like:
-// a name never contains a title keyword or a heading word.
-function looksLikePersonName(fullName: string): boolean {
-  if (looksLikePersonTitle(fullName)) return false;
-  return !fullName
-    .split(/\s+/)
-    .some((word) => NON_NAME_WORDS.has(word.toLowerCase()));
+// Strips leading heading words ("Meet Anna Smith" -> "Anna Smith"), then
+// rejects "Our Product", "Barcelona Office", "Head Engineering" and the like:
+// a name has 2+ words and never contains a title keyword or a heading word.
+function cleanPersonName(raw: string): string | null {
+  const words = raw.trim().split(/\s+/);
+  while (words.length > 0 && NON_NAME_WORDS.has(words[0].toLowerCase())) {
+    words.shift();
+  }
+  const fullName = words.join(" ");
+  if (words.length < 2 || looksLikePersonTitle(fullName)) return null;
+  if (words.some((word) => NON_NAME_WORDS.has(word.toLowerCase()))) return null;
+  return fullName;
 }
 
 export function inferPersonType(title: string): PersonType {

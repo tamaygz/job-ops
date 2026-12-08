@@ -133,6 +133,21 @@ describe("extractPeopleCandidates", () => {
       "Anna Maria Schmidt",
       "Chief Technology Officer",
     ],
+    [
+      "Chief Marketing Officer: Bob Jones",
+      "Bob Jones",
+      "Chief Marketing Officer",
+    ],
+    ["Meet Anna Smith, our Head of Talent", "Anna Smith", "our Head of Talent"],
+    ["Contact Jane Doe - Recruiter", "Jane Doe", "Recruiter"],
+    ["Max Weber - Engineering Manager", "Max Weber", "Engineering Manager"],
+    ["Lea Roth | VP Product", "Lea Roth", "VP Product"],
+    ["Sam Lee - Head of People", "Sam Lee", "Head of People"],
+    [
+      "Kim Park - Talent Acquisition Partner",
+      "Kim Park",
+      "Talent Acquisition Partner",
+    ],
   ])("extracts the person from %j", (text, fullName, title) => {
     expect(extractPeopleCandidates(text)).toEqual([{ fullName, title }]);
   });
@@ -142,7 +157,21 @@ describe("extractPeopleCandidates", () => {
     "Barcelona Office - Head of Engineering hub",
     "The Team | People and Talent",
     "We are leading the market - headquarters in Berlin",
+    "Read More - Product",
+    "Open Positions - Engineering",
+    "San Francisco - Engineering Hub",
+    "New York | Product Team",
+    "Customer Success - People Ops",
+    "Privacy Policy | Talent Network",
+    "Meet Our Team - Head of Engineering",
   ])("does not invent a person from %j", (text) => {
     expect(extractPeopleCandidates(text)).toEqual([]);
+  });
+
+  it("stays fast on adversarial title text", () => {
+    const text = "Chief Aa ".repeat(200_000 / 9);
+    const start = performance.now();
+    extractPeopleCandidates(text);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
