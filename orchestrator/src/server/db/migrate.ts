@@ -2058,6 +2058,59 @@ function migrateSettingsOwnership(): void {
   migrate();
 }
 
+// Older defaults stored source providers as [linked_jobs, company_site] before
+// web_search existed. Enable web_search once for owners who configured search.
+function migrateLegacyInvestigatorWebSearchSource(): void {
+  const marker = "investigator-web-search-source-v1";
+  if (
+    sqlite.prepare("SELECT 1 FROM app_data_migrations WHERE id = ?").get(marker)
+  ) {
+    return;
+  }
+
+  sqlite.transaction(() => {
+    const rows = sqlite
+      .prepare(`SELECT rowid, tenant_id, user_id, value FROM settings
+        WHERE key = 'investigatorSourceProviders'`)
+      .all() as Array<{
+      rowid: number;
+      tenant_id: string | null;
+      user_id: string | null;
+      value: string;
+    }>;
+    const webSearch = sqlite.prepare(`SELECT value FROM settings
+      WHERE key = 'webSearchProviders' AND tenant_id IS ? AND user_id IS ?`);
+    const update = sqlite.prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE rowid = ?",
+    );
+
+    for (const row of rows) {
+      const providers =
+        settingsRegistry.investigatorSourceProviders.parse(row.value) ?? [];
+      const lower = providers.map((value) => value.toLowerCase());
+      const isLegacyPair =
+        providers.length === 2 &&
+        lower.includes("linked_jobs") &&
+        lower.includes("company_site");
+      if (!isLegacyPair) continue;
+
+      const webSearchRow = webSearch.get(row.tenant_id, row.user_id) as
+        | { value: string }
+        | undefined;
+      const configured = webSearchRow
+        ? (settingsRegistry.webSearchProviders.parse(webSearchRow.value) ?? [])
+        : [];
+      if (configured.length === 0) continue;
+
+      update.run(JSON.stringify([...providers, "web_search"]), row.rowid);
+    }
+
+    sqlite
+      .prepare("INSERT INTO app_data_migrations(id) VALUES (?)")
+      .run(marker);
+  })();
+}
+
 function ensureTracerLinksUniqueIndex(): void {
   if (!tableExists("tracer_links")) return;
 
@@ -2409,6 +2462,8 @@ rebuildSettingsTable();
 rebuildInvestigatorTimelineEventsTable();
 seedLegacyOnboardingMigration();
 migrateSettingsOwnership();
+// Must run after migrateSettingsOwnership so rows are matched by final owner.
+migrateLegacyInvestigatorWebSearchSource();
 ensureTracerLinksUniqueIndex();
 sqlite.exec("DROP INDEX IF EXISTS idx_settings_tenant_key_unique");
 sqlite.exec("DROP INDEX IF EXISTS idx_settings_tenant_user_key_unique");
