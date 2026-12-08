@@ -35,11 +35,39 @@ const TITLE_KEYWORDS = [
   "people",
 ] as const;
 
-const NAME_TITLE_REGEX =
-  /\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\s*(?:-|,|–|—|\(|\|)\s*([^\n\r]{3,80})/g;
+// One capitalised name word, allowing "O'Neil" and "Anne-Marie"; no `i` flag so
+// lowercase words ("of", "and") can never be read as names.
+const NAME_WORD = String.raw`(?:\p{Lu}['’])?\p{Lu}\p{Ll}+(?:-\p{Lu}\p{Ll}+)?`;
+const NAME = String.raw`${NAME_WORD}(?:[^\S\r\n]+${NAME_WORD}){1,2}`;
 
-const TITLE_PREFIX_REGEX =
-  /(CEO|CTO|CFO|COO|Chief[^\n,]{0,40}|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Talent|Hiring Manager)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})/gi;
+const NAME_TITLE_REGEX = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(${NAME})\s*(?:-|,|–|—|\(|\|)\s*([^\n\r]{3,80})`,
+  "gu",
+);
+
+const TITLE_PREFIX_REGEX = new RegExp(
+  String.raw`\b(CEO|CTO|CFO|COO|Chief[^\n,]{0,40}|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Talent|Hiring Manager)\s+(${NAME})(?![\p{L}\p{N}])`,
+  "gu",
+);
+
+const TITLE_KEYWORD_REGEX = new RegExp(
+  `\\b(?:${TITLE_KEYWORDS.join("|")})\\b`,
+  "i",
+);
+
+// Capitalised words that start headings/phrases rather than names.
+const NON_NAME_WORDS = new Set([
+  "our",
+  "the",
+  "your",
+  "we",
+  "about",
+  "meet",
+  "join",
+  "contact",
+  "office",
+  "team",
+]);
 
 export function truncateText(value: string, maxChars: number): string {
   if (value.length <= maxChars) return value;
@@ -61,6 +89,7 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
     const fullName = match[1]?.trim() ?? "";
     const title = match[2]?.trim() ?? "";
     if (!fullName || !title) continue;
+    if (!looksLikePersonName(fullName)) continue;
     if (!looksLikePersonTitle(title)) continue;
 
     const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
@@ -73,6 +102,7 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
     const title = match[1]?.trim() ?? "";
     const fullName = match[2]?.trim() ?? "";
     if (!fullName || !title) continue;
+    if (!looksLikePersonName(fullName)) continue;
     if (!looksLikePersonTitle(title)) continue;
 
     const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
@@ -85,8 +115,16 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
 }
 
 function looksLikePersonTitle(title: string): boolean {
-  const lower = title.toLowerCase();
-  return TITLE_KEYWORDS.some((keyword) => lower.includes(keyword));
+  return TITLE_KEYWORD_REGEX.test(title);
+}
+
+// Rejects "Our Product", "Barcelona Office", "Head Engineering" and the like:
+// a name never contains a title keyword or a heading word.
+function looksLikePersonName(fullName: string): boolean {
+  if (looksLikePersonTitle(fullName)) return false;
+  return !fullName
+    .split(/\s+/)
+    .some((word) => NON_NAME_WORDS.has(word.toLowerCase()));
 }
 
 export function inferPersonType(title: string): PersonType {
