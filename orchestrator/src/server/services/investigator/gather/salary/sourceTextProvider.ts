@@ -2,6 +2,7 @@ import * as salaryRepo from "@server/repositories/investigatorSalaryRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
 import * as salaryService from "@server/services/investigator/salaryService";
 import type { PayInterval } from "@shared/types";
+import { isAcceptedSource } from "../../sourceConfidence";
 import type { InvestigatorProvider } from "../types";
 import {
   extractSalaryRanges,
@@ -38,7 +39,7 @@ export const sourceTextSalaryProvider: InvestigatorProvider = {
     let created = 0;
 
     for (const source of sources) {
-      if (source.reviewState === "rejected") continue;
+      if (!isAcceptedSource(source)) continue;
 
       const text = normalizeWhitespace(source.capturedExcerpt);
       if (!text) continue;

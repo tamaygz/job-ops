@@ -111,6 +111,46 @@ sourcesRouter.post(
 );
 
 // ---------------------------------------------------------------------------
+// POST /api/investigator/dossiers/:dossierId/sources/review — bulk review
+// Accepts or rejects every source still waiting for review (optionally one host).
+// ---------------------------------------------------------------------------
+
+const bulkReviewSchema = z.object({
+  reviewState: z.enum(["verified", "rejected"]),
+  host: z.string().trim().min(1).max(255).nullish(),
+});
+
+sourcesRouter.post(
+  "/review",
+  asyncRoute(async (req: Request, res: Response) => {
+    const params = sourcesParamsSchema.safeParse(req.params);
+    if (!params.success) {
+      return fail(
+        res,
+        badRequest("Invalid dossier id", params.error.flatten()),
+      );
+    }
+    const body = bulkReviewSchema.safeParse(req.body ?? {});
+    if (!body.success) {
+      return fail(
+        res,
+        badRequest("Invalid review payload", body.error.flatten()),
+      );
+    }
+    try {
+      const updated = await sourceService.reviewPendingSources(
+        params.data.dossierId,
+        body.data.reviewState,
+        body.data.host,
+      );
+      return ok(res, { updated });
+    } catch (err) {
+      return fail(res, toAppError(err));
+    }
+  }),
+);
+
+// ---------------------------------------------------------------------------
 // PATCH /api/investigator/dossiers/:dossierId/sources/:sourceId — update source
 // ---------------------------------------------------------------------------
 

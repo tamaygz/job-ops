@@ -86,12 +86,13 @@ describe("runSummaryPhase", () => {
     );
   });
 
-  it("generates from unreviewed company-site sources without waiting for review", async () => {
+  it("generates once any source is accepted, including automatically", async () => {
     vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
       {
         title: "About",
         capturedExcerpt: "x",
-        reviewState: "unreviewed",
+        reviewState: "verified",
+        reviewedBy: "system",
         sourceType: "company_site",
       },
     ] as InvestigatorSource[]);

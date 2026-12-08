@@ -36,7 +36,6 @@ import * as summaryRepo from "@server/repositories/investigatorSummaryRepository
 import * as settingsRepo from "@server/repositories/settings";
 import {
   buildSummaryPrompt,
-  isSummarySource,
   regenerateSummary,
 } from "@server/services/investigator/summaryService";
 import {
@@ -317,7 +316,7 @@ describe("investigator summaryService", () => {
     ).rejects.toMatchObject({
       status: 422,
       message:
-        "No usable sources yet. Mark at least one source Verified or Low confidence before generating a summary.",
+        "No usable sources yet. Accept at least one source in the Sources tab before generating a summary.",
     });
     expect(summaryRepo.create).not.toHaveBeenCalled();
   });
@@ -361,40 +360,5 @@ describe("investigator summaryService", () => {
     expect(content).toContain("## People\n- Jane Doe, CTO (hiring manager)");
     // Capped at 50: Jane plus 49 employees.
     expect(content.match(/^- /gm)).toHaveLength(50);
-  });
-});
-
-describe("isSummarySource", () => {
-  const src = (over: Partial<InvestigatorSource>) =>
-    ({
-      reviewState: "unreviewed",
-      sourceType: "other_web_page",
-      sourceHost: "example.com",
-      ...over,
-    }) as InvestigatorSource;
-  const url = "https://www.docplanner.com";
-
-  it.each([
-    [{ reviewState: "verified" }, true],
-    [{ reviewState: "low_confidence" }, true],
-    [{ reviewState: "rejected", sourceType: "company_site" }, false],
-    [{ reviewState: "outdated", sourceHost: "docplanner.com" }, false],
-    [{ sourceType: "company_site" }, true],
-    [{ sourceType: "job_metadata" }, true],
-    [{ sourceHost: "docplanner.com" }, true],
-    [{ sourceHost: "www.docplanner.com" }, true],
-    [{ sourceHost: "integrations.docplanner.com" }, true],
-    [{ sourceHost: "notdocplanner.com" }, false],
-    [{}, false],
-  ] as const)("%o -> %s", (over, expected) => {
-    expect(isSummarySource(src(over as Partial<InvestigatorSource>), url)).toBe(
-      expected,
-    );
-  });
-
-  it("does not trust third-party hosts when the dossier has no company URL", () => {
-    expect(isSummarySource(src({ sourceHost: "docplanner.com" }), null)).toBe(
-      false,
-    );
   });
 });

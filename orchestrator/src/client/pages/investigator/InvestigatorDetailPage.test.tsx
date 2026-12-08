@@ -269,13 +269,11 @@ describe("InvestigatorDetailPage", () => {
 
     renderPage();
 
-    expect(
-      screen.getByText("2 sources waiting for review"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("2 sources need your review")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Review sources" }));
     expect(await screen.findByTestId("sources-panel")).toBeInTheDocument();
     expect(
-      screen.queryByText("2 sources waiting for review"),
+      screen.queryByText("2 sources need your review"),
     ).not.toBeInTheDocument();
   });
 });

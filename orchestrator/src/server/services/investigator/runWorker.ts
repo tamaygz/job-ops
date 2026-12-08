@@ -7,6 +7,7 @@ import * as dossierRepo from "@server/repositories/investigatorDossierRepository
 import * as runRepo from "@server/repositories/investigatorRunRepository";
 import { runInvestigatorPhases } from "./gather/runPhases";
 import { notifyRunProgress } from "./runProgress";
+import { scoreUnscoredSources } from "./sourceService";
 import { writeEvent } from "./timelineService";
 
 const log = logger.child({ service: "runWorker" });
@@ -103,6 +104,7 @@ async function processQueuedRun(
             ? researchQuestionValue
             : null;
 
+        await scoreUnscoredSources(payload.dossierId);
         const { failures } = await runInvestigatorPhases({
           runId: payload.runId,
           dossierId: payload.dossierId,

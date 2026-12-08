@@ -88,28 +88,33 @@ Runs are semi-automated: JobOps fetches and proposes sources; you decide what to
 
 ### Review sources
 
-After a run completes, candidate sources appear in the **Sources** panel.
+JobOps decides on its own whether each source is about the dossier's company, and only asks you when it can't tell. Every source gets a confidence level and a short reason, shown under its address in the **Sources** panel.
 
-For each source:
+| Confidence | When | Result |
+|---|---|---|
+| **High** | Company website or a subdomain of it (matched against the dossier's company URL), a linked job posting, a manual note, or a domain you accepted before | Accepted automatically |
+| **Medium** | The page address names the company (for example `linkedin.com/company/acme`), or the exact company name appears in the title or text | Accepted automatically |
+| **Low** | None of the above, or the company name is shorter than four characters | **Needs review** |
 
-- Read the excerpt.
-- Click the checkmark to mark it **Verified**, or pick **Low confidence** or **Rejected** from the dropdown.
+Automatically accepted sources show **Verified · auto**. Accepted sources (verified or low confidence, automatic or yours) feed summaries, people and salary extraction. Sources waiting for review, rejected and outdated ones never do.
 
-Summaries use two kinds of source:
+The **Sources** panel lists **Needs review** first, grouped by domain, then **Accepted**, then **Rejected & outdated** (collapsed). To review:
 
-- **High-confidence sources, even unreviewed:** pages from the company's own site (its domain or a subdomain, matched against the dossier's company URL), your linked job postings and your manual notes.
-- **Everything else** (third-party search results, profiles, news) only once you mark it **Verified** or **Low confidence**.
+- Click the checkmark on a source to accept it, or pick another state from the dropdown.
+- Use **Accept domain** / **Reject domain** for every waiting source from one domain, or **Accept all** / **Reject all** for the whole list.
 
-**Rejected** and **Outdated** sources never feed summaries. While a dossier has unreviewed sources, a banner at the top of the dossier asks you to confirm the matching ones and links to the **Sources** panel. A run completes without a summary only if the dossier has no usable source at all.
+A decision on a third-party domain applies to its other sources that you haven't decided yourself, and to sources that later runs find on that domain. Decisions on the company's own domain stay per page. Automatic scoring never overrides a decision you made.
+
+While sources need review, a banner at the top of the dossier says how many and links to the **Sources** panel. If the dossier has no company URL, the banner asks you to add one, since that is what lets company pages match automatically.
 
 ### Generate and read summaries
 
-Summaries are AI-generated briefs derived from the dossier's reviewed sources plus its unreviewed high-confidence sources (see above). Each source in the prompt carries its review state.
+Summaries are AI-generated briefs derived from the dossier's accepted sources (see above). Your own decisions and high-confidence sources go first, so they stay within the source limit.
 
 You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many reviewed sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations.
 
 1. In the dossier, open the **Summary** panel.
-2. Click **Regenerate Summary** to produce a fresh summary from those sources. If the dossier has no usable source, JobOps refuses and asks you to mark at least one source **Verified** or **Low confidence**.
+2. Click **Regenerate Summary** to produce a fresh summary from those sources. If the dossier has no accepted source, JobOps refuses and asks you to accept one in the **Sources** panel.
 3. Read and evaluate the output.
 
 If the AI call fails, JobOps shows an error and keeps the previous summary. During a research run, a failed summary marks the run as partially failed; the other phases' results are kept.
@@ -215,7 +220,7 @@ Extracts salary data from existing sources. No external network calls. Uses:
 
 ### Summary phase (LLM call)
 
-Generates AI summaries from sources marked **Verified** or **Low confidence** and from unreviewed high-confidence sources (company site, linked jobs, manual notes). Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of up to 50 people in the dossier, recruiters and hiring managers first; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
+Generates AI summaries from accepted sources, whether JobOps accepted them automatically or you did. Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of up to 50 people in the dossier, recruiters and hiring managers first; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
 
 - Company Brief → `company_brief`, `interview_angles`
 - People Scan → `people_brief`
@@ -308,7 +313,7 @@ If you created dossiers at different points under slightly different company nam
 
 ### Summary does not reflect recent sources
 
-Third-party sources only reach summaries once you mark them **Verified** or **Low confidence**. If you recently marked new sources, regenerate the summary.
+Sources waiting for review don't reach summaries until you accept them. If you recently marked new sources, regenerate the summary.
 
 **Fix:** Open the Summary panel and click **Regenerate Summary**.
 

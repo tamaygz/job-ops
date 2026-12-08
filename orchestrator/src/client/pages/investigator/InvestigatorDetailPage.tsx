@@ -225,16 +225,17 @@ export const InvestigatorDetailPage: React.FC = () => {
           <Alert>
             <ListChecks />
             <AlertTitle>
-              {unreviewedCount} source{unreviewedCount === 1 ? "" : "s"} waiting
-              for review
+              {unreviewedCount === 1
+                ? "1 source needs your review"
+                : `${unreviewedCount} sources need your review`}
             </AlertTitle>
             <AlertDescription className="space-y-2">
               <p>
-                Summaries already use sources from the company's own site and
-                your linked jobs. Everything else found by search is ignored
-                until you confirm it matches this company. Mark matching sources
-                Verified or Low confidence so summaries and later runs work as
-                intended.
+                JobOps couldn't confirm these belong to this company, so they
+                aren't used yet. Everything else is already used for summaries,
+                people and salary.
+                {!dossier?.companyUrl &&
+                  " Add the company website to this dossier so more sources match automatically."}
               </p>
               <Button
                 size="sm"

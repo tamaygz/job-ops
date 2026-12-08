@@ -2,6 +2,7 @@ import * as peopleRepo from "@server/repositories/investigatorPeopleRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
 import * as peopleService from "@server/services/investigator/peopleService";
 import type { ConfidenceLabel } from "@shared/types";
+import { isAcceptedSource } from "../../sourceConfidence";
 import type { InvestigatorProvider } from "../types";
 import {
   extractPeopleCandidates,
@@ -39,7 +40,7 @@ export const sourceTextPeopleProvider: InvestigatorProvider = {
 
     for (const source of sources) {
       if (created >= MAX_PEOPLE) break;
-      if (source.reviewState === "rejected") continue;
+      if (!isAcceptedSource(source)) continue;
 
       const text = normalizeWhitespace(source.capturedExcerpt);
       if (!text) continue;
@@ -59,7 +60,11 @@ export const sourceTextPeopleProvider: InvestigatorProvider = {
           profileUrl: null,
           roleContext: null,
           notes: null,
-          confidenceLabel: confidenceFromReviewState(source.reviewState),
+          confidenceLabel:
+            source.reviewedBy === "user"
+              ? confidenceFromReviewState(source.reviewState)
+              : (source.confidence ??
+                confidenceFromReviewState(source.reviewState)),
           sourceIds: [source.id],
         });
 

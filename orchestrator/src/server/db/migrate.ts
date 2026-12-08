@@ -180,6 +180,9 @@ const pipelineRunsHasConfigSnapshot = tableHasColumn(
 const pipelineRunsHasTenantId = tableHasColumn("pipeline_runs", "tenant_id");
 const jobsHasPdfRegenerating = tableHasColumn("jobs", "pdf_regenerating");
 const jobsHasJobBrief = tableHasColumn("jobs", "job_brief");
+const investigatorSourcesMissingConfidence =
+  tableExists("investigator_sources") &&
+  !tableHasColumn("investigator_sources", "confidence");
 const shouldAddInvestigatorDossiersArchivedAt =
   tableExists("investigator_dossiers") &&
   !tableHasColumn("investigator_dossiers", "archived_at");
@@ -1328,6 +1331,9 @@ const migrations = [
     review_state TEXT NOT NULL DEFAULT 'unreviewed' CHECK(review_state IN ('unreviewed','verified','low_confidence','outdated','rejected')),
     reviewer_note TEXT,
     content_hash TEXT,
+    confidence TEXT,
+    confidence_reason TEXT,
+    reviewed_by TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
@@ -1419,6 +1425,15 @@ const migrations = [
   `CREATE INDEX IF NOT EXISTS idx_investigator_timeline_events_dossier_event_type ON investigator_timeline_events(dossier_id, event_type)`,
   ...(shouldAddInvestigatorDossiersArchivedAt
     ? [`ALTER TABLE investigator_dossiers ADD COLUMN archived_at TEXT`]
+    : []),
+  ...(investigatorSourcesMissingConfidence
+    ? [
+        `ALTER TABLE investigator_sources ADD COLUMN confidence TEXT`,
+        `ALTER TABLE investigator_sources ADD COLUMN confidence_reason TEXT`,
+        `ALTER TABLE investigator_sources ADD COLUMN reviewed_by TEXT`,
+        // Existing explicit reviews came from people; unreviewed rows get scored lazily.
+        `UPDATE investigator_sources SET reviewed_by = 'user' WHERE review_state != 'unreviewed'`,
+      ]
     : []),
 ];
 

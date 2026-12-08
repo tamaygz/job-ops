@@ -25,6 +25,7 @@ import type {
 } from "@shared/types";
 import { PersonType } from "@shared/types";
 import type { JsonSchemaDefinition, LlmResponse } from "../llm/types";
+import { isAcceptedSource } from "./sourceConfidence";
 import { writeEvent } from "./timelineService";
 
 const log = logger.child({ service: "summaryService" });
@@ -138,50 +139,17 @@ export function buildSummaryPrompt(
   return `${header}${questionSection}${peopleSection}\n\n## Sources\n${excerpts || "No sources available."}`;
 }
 
-// Sources the run can vouch for without a human: the company's own site,
-// the user's linked jobs and their own notes.
-const FIRST_PARTY_SOURCE_TYPES = new Set<InvestigatorSource["sourceType"]>([
-  "company_site",
-  "job_metadata",
-  "manual_note",
-]);
-
-function hostOf(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
-  } catch {
-    return null;
-  }
-}
-
-/** Reviewed sources, plus unreviewed ones that are first-party (high confidence). */
-export function isSummarySource(
-  source: InvestigatorSource,
-  companyUrl: string | null,
-): boolean {
-  if (
-    source.reviewState === "verified" ||
-    source.reviewState === "low_confidence"
-  ) {
-    return true;
-  }
-  if (source.reviewState !== "unreviewed") return false;
-  if (FIRST_PARTY_SOURCE_TYPES.has(source.sourceType)) return true;
-  const companyHost = hostOf(companyUrl);
-  const host = source.sourceHost?.toLowerCase().replace(/^www\./, "");
-  return (
-    !!companyHost &&
-    !!host &&
-    (host === companyHost || host.endsWith(`.${companyHost}`))
-  );
-}
-
 export async function hasSummarySources(dossierId: string): Promise<boolean> {
-  const dossier = await dossierRepo.findById(dossierId);
-  if (!dossier) return false;
   const sources = await sourceRepo.findByDossier(dossierId);
-  return sources.some((s) => isSummarySource(s, dossier.companyUrl));
+  return sources.some(isAcceptedSource);
+}
+
+// Your own decisions first, then the scorer's surest; keeps them inside the source limit.
+const CONFIDENCE_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+function summaryRank(s: InvestigatorSource): number {
+  return s.reviewedBy === "user"
+    ? -1
+    : (CONFIDENCE_RANK[s.confidence ?? ""] ?? 3);
 }
 
 export async function regenerateSummary(
@@ -193,18 +161,12 @@ export async function regenerateSummary(
   const dossier = await dossierRepo.findById(dossierId);
   if (!dossier) throw notFound("Dossier not found");
 
-  const allSources = await sourceRepo.findByDossier(dossierId);
-  // Reviewed first, so unreviewed company pages can't push them past the source limit.
-  const sources = allSources
-    .filter((s) => isSummarySource(s, dossier.companyUrl))
-    .sort(
-      (a, b) =>
-        Number(a.reviewState === "unreviewed") -
-        Number(b.reviewState === "unreviewed"),
-    );
+  const sources = (await sourceRepo.findByDossier(dossierId))
+    .filter(isAcceptedSource)
+    .sort((a, b) => summaryRank(a) - summaryRank(b));
   if (sources.length === 0) {
     throw unprocessableEntity(
-      "No usable sources yet. Mark at least one source Verified or Low confidence before generating a summary.",
+      "No usable sources yet. Accept at least one source in the Sources tab before generating a summary.",
     );
   }
   const summarySettings = await loadInvestigatorSummarySettings();
