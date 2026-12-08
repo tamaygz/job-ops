@@ -94,11 +94,10 @@ export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6";
 export const DEFAULT_GLM_MODEL = "glm-5.1";
 export const DEFAULT_INVESTIGATOR_SUMMARY_SOURCE_LIMIT = 10;
 export const DEFAULT_INVESTIGATOR_SUMMARY_EXCERPT_MAX_CHARS = 500;
+// Role and tone only; grounding rules and the output format are fixed in code.
 export const DEFAULT_INVESTIGATOR_SUMMARY_SYSTEM_PROMPT =
-  "You are an expert business intelligence analyst. Return a JSON object with exactly " +
-  'three keys: "summary" (detailed markdown analysis), "facts" (string array of ' +
-  'verifiable claims extracted from the sources), "hypotheses" (string array of ' +
-  "plausible inferences not directly stated in the sources).";
+  "You are a careful business intelligence analyst preparing a candidate for a job " +
+  "interview. Be concise and specific. Prefer fewer, well-sourced points over broad coverage.";
 export const DEFAULT_INVESTIGATOR_SOURCE_PROVIDERS = [
   "linked_jobs",
   "company_site",

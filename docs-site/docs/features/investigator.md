@@ -111,7 +111,14 @@ While sources need review, a banner at the top of the dossier says how many and 
 
 Summaries are AI-generated briefs derived from the dossier's accepted sources (see above). Your own decisions and high-confidence sources go first, so they stay within the source limit.
 
-You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many reviewed sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations.
+Summaries are checked against their sources before they are saved:
+
+- The model is told to use only the numbered sources (and, for People Brief and Interview Angles, the people already extracted from them), to cite a source number like `[2]` after every factual sentence, and to write "Not covered by the sources." instead of filling gaps from general knowledge.
+- Any sentence or list item containing a number, date, amount, link or name that appears in none of the sources sent is removed. The brief ends with a note listing what was removed, so you can judge it yourself.
+- Each **Key Fact** must come with a quote copied word for word from a source it cites; facts without a matching quote are dropped. **Hypotheses** must name the sources they build on.
+- Citations to sources that don't exist are removed, and the brief ends with a numbered **Sources** list linking each cited source.
+
+You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations. The system prompt sets tone and focus only: the grounding rules and output format above are always added and can't be turned off.
 
 1. In the dossier, open the **Summary** panel.
 2. Click **Regenerate Summary** to produce a fresh summary from those sources. If the dossier has no accepted source, JobOps refuses and asks you to accept one in the **Sources** panel.

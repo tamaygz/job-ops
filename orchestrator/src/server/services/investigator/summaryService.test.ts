@@ -34,6 +34,7 @@ import * as peopleRepo from "@server/repositories/investigatorPeopleRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
 import * as summaryRepo from "@server/repositories/investigatorSummaryRepository";
 import * as settingsRepo from "@server/repositories/settings";
+import { GROUNDING_RULES } from "@server/services/investigator/summaryGrounding";
 import {
   buildSummaryPrompt,
   regenerateSummary,
@@ -175,8 +176,9 @@ describe("investigator summaryService", () => {
     const [[input]] = callJson.mock.calls as Array<
       [{ messages: Array<{ role: string; content: string }> }]
     >;
+    // A custom prompt keeps its wording but can't drop the grounding rules.
     expect(input.messages[0]?.content).toBe(
-      "Use concise dossier analysis output.",
+      `Use concise dossier analysis output.\n${GROUNDING_RULES}`,
     );
     expect(input.messages[1]?.content).toContain("[2]");
     expect(input.messages[1]?.content).not.toContain("[3]");
@@ -357,8 +359,75 @@ describe("investigator summaryService", () => {
       [{ messages: Array<{ role: string; content: string }> }]
     >;
     const content = input.messages[1]?.content ?? "";
-    expect(content).toContain("## People\n- Jane Doe, CTO (hiring manager)");
+    expect(content).toContain(
+      "## People (already extracted from the sources)\n- Jane Doe, CTO (hiring manager)",
+    );
     // Capped at 50: Jane plus 49 employees.
     expect(content.match(/^- /gm)).toHaveLength(50);
+  });
+
+  it("strips invented details, verifies facts and lists cited sources", async () => {
+    vi.mocked(dossierRepo.findById).mockResolvedValue({
+      id: "dossier-1",
+      companyName: "Docplanner",
+      companyUrl: "https://www.docplanner.com",
+    } as never);
+    vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
+      {
+        id: "src-1",
+        title: "About",
+        url: "https://www.docplanner.com/about",
+        sourceHost: "www.docplanner.com",
+        capturedExcerpt:
+          "Docplanner was founded in 2012 and operates in 13 countries.",
+        reviewState: "verified",
+      },
+    ] as InvestigatorSource[]);
+    vi.mocked(summaryRepo.create).mockImplementation(
+      async (data) => data as never,
+    );
+    vi.mocked(resolveLlmModel).mockResolvedValue("test-model");
+    vi.mocked(createConfiguredLlmService).mockResolvedValue({
+      callJson: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          summary:
+            "## Overview\nDocplanner was founded in 2012 [1]. It raised €95 million in 2019 [1]. Its CEO is Mariusz Gralewski [4].",
+          facts: [
+            {
+              statement: "Founded in 2012",
+              sources: [1],
+              quote: "founded in 2012",
+            },
+            {
+              statement: "Valued at $1 billion",
+              sources: [1],
+              quote: "valued at 1 billion",
+            },
+          ],
+          hypotheses: [{ statement: "Likely expanding further", basedOn: [1] }],
+        },
+      }),
+    } as unknown as Awaited<ReturnType<typeof createConfiguredLlmService>>);
+
+    await regenerateSummary("dossier-1", "company_brief");
+
+    const saved = vi.mocked(summaryRepo.create).mock.calls[0]?.[0];
+    expect(saved?.bodyMarkdown).toContain(
+      "Docplanner was founded in 2012 [1].",
+    );
+    expect(saved?.bodyMarkdown).not.toMatch(
+      /raised €95 million in 2019 \[1\]\. Its/,
+    );
+    expect(saved?.bodyMarkdown).toContain("**2 statements removed**");
+    expect(saved?.bodyMarkdown).toContain(
+      "1. [About](https://www.docplanner.com/about)",
+    );
+    expect(saved?.factsJson).toEqual([
+      { statement: "Founded in 2012 [1]", sourceIds: ["src-1"] },
+    ]);
+    expect(saved?.hypothesesJson).toEqual([
+      { statement: "Likely expanding further [1]", sourceIds: ["src-1"] },
+    ]);
   });
 });

@@ -14,8 +14,19 @@ vi.mock("@server/services/modelSelection", () => ({
       success: true,
       data: {
         summary: "Test summary body",
-        facts: ["Fact 1"],
-        hypotheses: ["Hypothesis 1"],
+        facts: [
+          {
+            statement: "Fact 1",
+            sources: [1],
+            quote: "A captured excerpt about the company.",
+          },
+          {
+            statement: "Unproven fact",
+            sources: [1],
+            quote: "not in any source",
+          },
+        ],
+        hypotheses: [{ statement: "Hypothesis 1", basedOn: [1] }],
       },
     }),
   }),
@@ -143,11 +154,13 @@ describe.sequential("Summaries API routes", () => {
     expect(s.version).toBe(1);
     expect(s.bodyMarkdown).toBe("Test summary body");
     expect(Array.isArray(s.factsJson)).toBe(true);
-    expect(s.factsJson[0]).toMatchObject({
-      statement: "Fact 1",
-      sourceIds: [],
-    });
-    expect(Array.isArray(s.hypothesesJson)).toBe(true);
+    // Proven by a verbatim quote, so it's kept with its source; the other is dropped.
+    expect(s.factsJson).toEqual([
+      { statement: "Fact 1 [1]", sourceIds: [expect.any(String)] },
+    ]);
+    expect(s.hypothesesJson).toEqual([
+      { statement: "Hypothesis 1 [1]", sourceIds: [expect.any(String)] },
+    ]);
     expect(s.reviewState).toBe("draft");
   });
 

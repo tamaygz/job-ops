@@ -26,6 +26,17 @@ import type {
 import { PersonType } from "@shared/types";
 import type { JsonSchemaDefinition, LlmResponse } from "../llm/types";
 import { isAcceptedSource } from "./sourceConfidence";
+import {
+  buildCorpus,
+  buildEvidence,
+  fixCitations,
+  formatEvidence,
+  GROUNDING_RULES,
+  removeUnsupported,
+  sourceListMarkdown,
+  verifyFacts,
+  verifyHypotheses,
+} from "./summaryGrounding";
 import { writeEvent } from "./timelineService";
 
 const log = logger.child({ service: "summaryService" });
@@ -38,8 +49,8 @@ const SUMMARY_TITLE: Record<SummaryType, string> = {
 
 interface LlmSummaryResponse {
   summary: string;
-  facts: string[];
-  hypotheses: string[];
+  facts: Array<{ statement: string; sources: number[]; quote: string }>;
+  hypotheses: Array<{ statement: string; basedOn: number[] }>;
 }
 
 type InvestigatorSummarySettings = {
@@ -53,16 +64,37 @@ const SUMMARY_SCHEMA: JsonSchemaDefinition = {
   schema: {
     type: "object",
     properties: {
-      summary: { type: "string", description: "Detailed markdown analysis" },
+      summary: {
+        type: "string",
+        description: "Markdown brief; every factual sentence cites [n]",
+      },
       facts: {
         type: "array",
-        items: { type: "string" },
-        description: "Verifiable factual claims",
+        items: {
+          type: "object",
+          properties: {
+            statement: { type: "string" },
+            sources: { type: "array", items: { type: "integer" } },
+            quote: {
+              type: "string",
+              description: "Word-for-word quote from a cited source",
+            },
+          },
+          required: ["statement", "sources", "quote"],
+          additionalProperties: false,
+        },
       },
       hypotheses: {
         type: "array",
-        items: { type: "string" },
-        description: "Plausible inferences not stated directly in the sources",
+        items: {
+          type: "object",
+          properties: {
+            statement: { type: "string" },
+            basedOn: { type: "array", items: { type: "integer" } },
+          },
+          required: ["statement", "basedOn"],
+          additionalProperties: false,
+        },
       },
     },
     required: ["summary", "facts", "hypotheses"],
@@ -118,15 +150,11 @@ export function buildSummaryPrompt(
   const questionSection = researchQuestion
     ? `\n\n## Driving Research Question\n${researchQuestion}\n\nPrioritise answering this question in your analysis while still covering the general ${typeName}.`
     : "";
-  const excerpts = sources
-    .slice(0, sourceLimit)
-    .map(
-      (s, i) =>
-        `[${i + 1}] (${s.reviewState}) ${s.title}: ${s.capturedExcerpt.slice(0, excerptMaxChars)}`,
-    )
-    .join("\n\n");
+  const excerpts = formatEvidence(
+    buildEvidence(sources, sourceLimit, excerptMaxChars),
+  );
   const peopleSection = context?.people
-    ? `\n\n## People\n${
+    ? `\n\n## People (already extracted from the sources)\n${
         context.people
           .map(
             (p) =>
@@ -217,7 +245,10 @@ export async function regenerateSummary(
     result = await llm.callJson<LlmSummaryResponse>({
       model,
       messages: [
-        { role: "system", content: summarySettings.systemPromptTemplate },
+        {
+          role: "system",
+          content: `${summarySettings.systemPromptTemplate}\n${GROUNDING_RULES}`,
+        },
         { role: "user", content: prompt },
       ],
       jsonSchema: SUMMARY_SCHEMA,
@@ -230,20 +261,49 @@ export async function regenerateSummary(
     throw failed(result.success ? "empty response" : result.error);
   }
 
-  const sanitized = sanitizeUnknown(result.data) as Record<string, unknown>;
-  const bodyMarkdown =
-    typeof sanitized.summary === "string" ? sanitized.summary : "";
-  if (!bodyMarkdown) throw failed("missing summary text");
-  const facts = Array.isArray(sanitized.facts) ? sanitized.facts : [];
-  const hypotheses = Array.isArray(sanitized.hypotheses)
-    ? sanitized.hypotheses
-    : [];
-  const factsJson = (facts as string[])
-    .filter((f) => typeof f === "string")
-    .map((f) => ({ statement: f, sourceIds: [] }));
-  const hypothesesJson = (hypotheses as string[])
-    .filter((h) => typeof h === "string")
-    .map((h) => ({ statement: h, sourceIds: [] }));
+  // Not sanitizeUnknown: that's a log sanitizer and cut every brief to 800 chars.
+  const sanitized = result.data as unknown as Record<string, unknown>;
+  const rawBody =
+    typeof sanitized.summary === "string" ? sanitized.summary.trim() : "";
+  if (!rawBody) throw failed("missing summary text");
+
+  // Everything the model was allowed to use; any detail outside it is invented.
+  const evidence = buildEvidence(
+    sources,
+    summarySettings.sourceLimit,
+    summarySettings.excerptMaxChars,
+  );
+  const corpus = buildCorpus(evidence, [
+    dossier.companyName,
+    dossier.companyUrl,
+    researchQuestion,
+    ...(people ?? []).map((p) => `${p.fullName} ${p.title ?? ""}`),
+  ]);
+  const cleaned = removeUnsupported(rawBody, corpus);
+  const { text: body, cited } = fixCitations(cleaned.text, evidence.length);
+  const facts = verifyFacts(sanitized.facts, evidence, corpus);
+  const hypothesesJson = verifyHypotheses(
+    sanitized.hypotheses,
+    evidence,
+    corpus,
+  );
+  if (cleaned.removed.length > 0 || facts.dropped > 0) {
+    log.info("Removed unsupported summary content", {
+      dossierId,
+      summaryType,
+      removedSentences: cleaned.removed.length,
+      droppedFacts: facts.dropped,
+    });
+  }
+  const removedNote = cleaned.removed.length
+    ? `\n\n> **${cleaned.removed.length} statement${cleaned.removed.length === 1 ? "" : "s"} removed** because the sources don't back ${cleaned.removed.length === 1 ? "it" : "them"}:\n${cleaned.removed
+        .map((r) => `> - ~~${r.replace(/\n/g, " ")}~~`)
+        .join("\n")}`
+    : "";
+  if (!body)
+    throw failed("no statement in the summary was backed by the sources");
+  const bodyMarkdown = `${body}${removedNote}${sourceListMarkdown(evidence, cited)}`;
+  const factsJson = facts.kept;
 
   const summary = await summaryRepo.create({
     dossierId,
