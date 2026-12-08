@@ -5,7 +5,7 @@
 ### 1.1 Document title and version
 
 - PRD: Company Intel — Listing Identity, Hiring Stats & People Graph
-- Version: 0.2 (open questions Q2–Q5 resolved)
+- Version: 0.3 (all open questions resolved)
 - Date: 2026-12-08
 - Builds on: [Investigator PRD](./iinvestigator.prd.md), [Investigator design spec](./spec-design-investigator-feature.md)
 
@@ -395,9 +395,9 @@ New tables, all SQLite/Drizzle, matching existing conventions:
 
 ## 11. Open questions
 
-- **Q1**: Repost window: is 30 days the right cut-off between `repost` and `relist`? Proposed: tune on the backfill data.
+None. All resolved:
 
-Resolved:
+- **Q1**: The repost/relist window is a setting with a default of 30 days. It is calibrated once on the backfill data (Phase 2 calibration task): compute the gap distribution between consecutive matching listings per company, and set the cut-off at the valley between the short-gap (repost) and long-gap (new hiring round) groups. The result is written into the setting's default.
 
 - **Q2**: Browser-assisted LinkedIn capture is out of scope for v1 and sketched as a later phase in §4.9.
 - **Q3**: Full normalized JD text is stored globally, deduplicated by content hash, with contact details stripped (§8.4).
