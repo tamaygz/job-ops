@@ -168,6 +168,26 @@ describe("extractPeopleCandidates", () => {
     expect(extractPeopleCandidates(text)).toEqual([]);
   });
 
+  it("reads a name line followed by a title line as a team card", () => {
+    expect(
+      extractPeopleCandidates(
+        "Our Leadership\nAnna Schmidt\n\nHead of Engineering\nBob Jones\nCTO",
+      ),
+    ).toEqual([
+      { fullName: "Anna Schmidt", title: "Head of Engineering" },
+      { fullName: "Bob Jones", title: "CTO" },
+    ]);
+  });
+
+  it.each([
+    "Our Leadership\nHead of Engineering",
+    "Meet Anna\nChief Executive Officer",
+    "Leadership Team\nCTO",
+    `Anna Schmidt\nHead of ${"x".repeat(80)}`,
+  ])("does not read %j as a team card", (text) => {
+    expect(extractPeopleCandidates(text)).toEqual([]);
+  });
+
   it("stays fast on adversarial title text", () => {
     const text = "Chief Aa ".repeat(200_000 / 9);
     const start = performance.now();

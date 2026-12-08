@@ -44,6 +44,11 @@ const NAME_TITLE_REGEX = new RegExp(
   "gu",
 );
 
+// A whole line that is only a name, as on team cards ("Anna Schmidt" then
+// "Head of Engineering" on the next line).
+const NAME_LINE_REGEX = new RegExp(String.raw`^${NAME}$`, "u");
+const MAX_CARD_TITLE_CHARS = 80;
+
 const TITLE_PREFIX_REGEX = new RegExp(
   String.raw`\b(CEO|CTO|CFO|COO|Chief(?:\s+\p{Lu}\p{Ll}+){0,4}?\s+Officer|Chief of Staff|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Hiring Manager)[:,]?\s+(${NAME})(?![\p{L}\p{N}])`,
   "gu",
@@ -84,28 +89,34 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
   const candidates: PersonCandidate[] = [];
   const seen = new Set<string>();
 
-  for (const match of text.matchAll(NAME_TITLE_REGEX)) {
-    const fullName = cleanPersonName(match[1] ?? "");
-    const title = match[2]?.trim() ?? "";
-    if (!fullName || !title) continue;
-    if (!looksLikePersonTitle(title)) continue;
+  const add = (rawName: string, rawTitle: string) => {
+    const fullName = cleanPersonName(rawName);
+    const title = rawTitle.trim();
+    if (!fullName || !title) return;
+    if (!looksLikePersonTitle(title)) return;
 
     const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
     candidates.push({ fullName, title });
+  };
+
+  for (const match of text.matchAll(NAME_TITLE_REGEX)) {
+    add(match[1] ?? "", match[2] ?? "");
   }
 
   for (const match of text.matchAll(TITLE_PREFIX_REGEX)) {
-    const title = match[1]?.trim() ?? "";
-    const fullName = cleanPersonName(match[2] ?? "");
-    if (!fullName || !title) continue;
-    if (!looksLikePersonTitle(title)) continue;
+    add(match[2] ?? "", match[1] ?? "");
+  }
 
-    const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    candidates.push({ fullName, title });
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    const title = lines[i + 1];
+    if (title.length > MAX_CARD_TITLE_CHARS) continue;
+    if (NAME_LINE_REGEX.test(lines[i])) add(lines[i], title);
   }
 
   return candidates;

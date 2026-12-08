@@ -200,7 +200,7 @@ All three are enabled by default. You can change which providers run in **Settin
 
 Parses already-saved source text for people names and titles. No external network calls. Uses:
 
-- **Source text extraction** (`source_text`): regex-based extraction of person candidates from source excerpts.
+- **Source text extraction** (`source_text`): regex-based extraction of person candidates from source excerpts. It reads "Name - Title" and "Title Name" phrases and team-card layouts where a name line is followed by a title line. Company site pages keep their block structure (headings, paragraphs, list items become separate lines), and schema.org JSON-LD `Person` entries (including an organization's founders and employees) are added to the excerpt as "Name - Title" lines.
 
 ### Salary phase (internal only)
 
