@@ -5,7 +5,7 @@
 ### 1.1 Document title and version
 
 - PRD: Company Intel — Listing Identity, Hiring Stats & People Graph
-- Version: 0.1 (draft for review)
+- Version: 0.2 (open questions Q2–Q5 resolved)
 - Date: 2026-12-08
 - Builds on: [Investigator PRD](./iinvestigator.prd.md), [Investigator design spec](./spec-design-investigator-feature.md)
 
@@ -46,7 +46,8 @@ Every person the user meets during the search is captured into the company's peo
 
 ### 2.3 Non-goals
 
-- No scraping of pages behind a LinkedIn login, and no automated LinkedIn browsing beyond what existing extractors already return. The LinkedIn company "People" tab needs a login, so v1 only takes people from public pages or from data the user pastes or imports (see §8.4 and open question Q2).
+- No browser-assisted (browser-use / logged-in session) LinkedIn capture in v1. v1 takes people only from what existing extractors return, public company pages, and user paste/import. The browser-assisted capture is sketched in §4.9 as a later phase.
+- No sharing of the pooled ledger between separate self-hosted instances (federation).
 - No pooling of people, emails, notes or other personal data across tenants. Ever.
 - No contact-enrichment services (email finders, phone lookups) or outbound messaging.
 - No claim to measure true employer "time to fill". JobOps measures **time a listing was publicly open**, and the UI labels it that way.
@@ -174,7 +175,7 @@ Extends `investigator_people` (tenant-scoped). Never pooled.
   3. **Interviews & notes**: interviewer names on `interviews` (new optional `interviewers` field) and names mentioned in `job_notes` (suggested, user confirms).
   4. **LinkedIn "posted by"**: job poster / hiring team returned by extractors (JobSpy LinkedIn), when present.
   5. **Resharers of a listing**: people shown as resharing a listing, captured only when their current company matches the listing's company. Otherwise they are stored as `external_referrer` on the job only.
-  6. **LinkedIn company profile**: people listed on the public company page (leadership / featured), or pasted or imported by the user (see Q2).
+  6. **LinkedIn company profile**: people listed on the public company page (leadership / featured), or pasted or imported by the user. The full logged-in People tab is a later phase (§4.9).
 - **Role types** (extends the existing enum): `recruiter`, `agency_recruiter`, `sourcer`, `talent_acquisition`, `hr`, `hiring_manager`, `interviewer`, `executive`, `founder`, `employee`, `resharer`.
 - **Identity resolution** within a tenant: exact match on email or profile URL merges automatically. Name + company with similarity ≥ 0.9 becomes a merge suggestion. A person can have multiple emails and profile URLs.
 - **Agency recruiters** link to the agency's company and to each client company they recruited for. They are never counted as client-company employees.
@@ -214,6 +215,23 @@ Extends `investigator_people` (tenant-scoped). Never pooled.
 - Global tables (registry, observations, positions, links, stats snapshots) are readable by every tenant and writable only by server pipelines. Users influence them only through the correction flow (CI-004), which applies a pooled change only after ≥ 2 tenants agree.
 - `CI-015`: As an operator, I want a guarantee that no tenant can see another tenant's people, notes, applications or outcomes, even through pooled stats.
   - AC: Automated tests cover every new endpoint for cross-tenant reads, and a pooled outcome stat with < k contributors returns `null`.
+
+### 4.9 Later phase (out of scope v1): Browser-assisted LinkedIn capture
+
+Sketched now so v1's data model can take it later without a migration. Not built in v1.
+
+- **What it adds**: Capture from LinkedIn pages that need a login, using the user's own logged-in browser session through browser-use:
+  - the company **People** tab, filtered by keywords such as "recruiter", "talent", "hiring", or the job's function;
+  - the **"Meet the hiring team"** block on a job page;
+  - **reposts and reshares** of a listing, with each resharer's current company;
+  - a person's **profile headline and current role**, refreshed on demand.
+- **Trigger**: Always started by the user from a company page or job ("Scan LinkedIn people"), never run in the background. It shows a preview of the people found, and the user picks which to save.
+- **Flow**: `peopleCapture.fromBrowserSession(companyId | jobId)` → browser-use task opens the page in the user's session → extracts name, headline, profile URL and role hints → identity resolution (§4.5) → sightings with `source_kind = linkedin_browser` and the evidence excerpt.
+- **Limits**: ≤ 1 scan per company per 24 h, ≤ 50 profiles per scan, human-like pacing. The scan stops on any checkpoint or captcha page and reports it to the user.
+- **What v1 must already have for this**: the `linkedin_browser` value in the source-kind enum, `profile_url` as an identity key, the `resharer` role, and the preview-then-confirm capture UI (reused from low-confidence confirmation in CI-009).
+- **Future story** `CI-016`: As a targeted seeker, I want to scan a company's LinkedIn people from my own browser session, so that recruiters and the hiring team are added without manual copying.
+  - AC: Each scan shows a preview; only confirmed people are saved, each with source "LinkedIn (browser)" and the profile URL.
+  - AC: A checkpoint or captcha stops the scan with a clear message and saves nothing partial without confirmation.
 
 ## 5. User experience
 
@@ -300,7 +318,7 @@ stats worker (after run, after recheck) ──► company_stats_snapshots, posit
 
 New tables, all SQLite/Drizzle, matching existing conventions:
 
-- Global: `company_registry`, `company_aliases`, `listing_observations`, `listing_revisions`, `positions`, `position_links`, `link_suggestions`, `link_corrections`, `company_stats_snapshots`.
+- Global: `company_registry`, `company_aliases`, `listing_observations`, `listing_revisions`, `listing_texts`, `positions`, `position_links`, `link_suggestions`, `link_corrections`, `company_stats_snapshots`.
 - Tenant: `person_sightings`, `person_links`, `people_suppressions`. Columns added to `jobs` (`observation_id`, `position_id`), `investigator_dossiers` (`company_registry_id`), `investigator_people` (`emails`, `first_seen_at`, `last_seen_at`, `agency_company_id`, extended `person_type` enum) and `interviews` (`interviewers` JSON).
 
 ### 8.2 AI system requirements
@@ -320,10 +338,10 @@ New tables, all SQLite/Drizzle, matching existing conventions:
 
 ### 8.4 Security & privacy
 
-- **Hard split**: global tables hold only public listing facts and company facts. A schema test forbids email, person name or tenant/user id columns in global tables, and JD free text is stored only as a hash plus normalized shingles. Open question Q3 covers whether full JD text may be stored globally.
+- **Hard split**: global tables hold only public listing facts and company facts. A schema test forbids email, person name or tenant/user id columns in global tables.
+- **JD text in the global ledger (decision on Q3)**: the full normalized description is stored once per distinct content hash in `listing_texts(content_hash, text_compressed, minhash_signature)`. Revisions point to a hash, so identical reposts cost nothing. Reasons: matching needs the text for borderline LLM checks and description-similarity rescoring when thresholds change; salary, title and requirement drift is shown as a text diff between revisions; and stats can be recomputed later without rescraping closed listings. A precomputed MinHash signature serves blocking, so matching never scans full text. Contact details (emails, phone numbers) are stripped from the stored text before saving; the tenant's own `jobs.job_description` keeps the original for people capture.
 - People data stays tenant-scoped, with no cross-tenant reads. It supports hard delete, suppression, export, and a configurable retention (default: delete people with no sighting in 24 months).
-- GDPR: for self-hosted single users, a purely personal job search plausibly falls under the household exemption (Art. 2(2)(c)). For hosted multi-tenant, the operator is a processor and needs a documented legitimate-interest assessment for storing third parties' professional contact data, plus a privacy-notice update. **Needs legal review before hosted launch (Q4).**
-- LinkedIn: no logged-in scraping, no automated browsing beyond existing extractors, and rate limits respected. Capture only what the user's existing data flows already expose, plus public company pages.
+- LinkedIn in v1: no logged-in capture and no automated browsing beyond existing extractors. Browser-assisted capture comes in the later phase (§4.9).
 - Pooled outcome stats: opt-in, k ≥ 5 tenants, no per-tenant breakdowns, and differential suppression of small cells.
 
 ### 8.5 Potential challenges
@@ -346,12 +364,13 @@ New tables, all SQLite/Drizzle, matching existing conventions:
 3. **Phase 3, Closure & stats (1.5 wks)**: passive + weekly + on-search recheck, stats snapshots, Hiring activity tab, ghost risk. Stories CI-005 to CI-008.
 4. **Phase 4, People graph (1.5 wks)**: capture from JD, inbox, interviews/notes, LinkedIn poster/resharer/company page, identity resolution, person view, delete/suppress/export. Stories CI-009 to CI-011.
 5. **Phase 5, Pooling & insights (1 wk)**: opt-in pooled outcomes with k-threshold, alerts, weekly digest, tenancy test sweep. Stories CI-013 to CI-015.
+6. **Later, Browser-assisted LinkedIn capture**: §4.9, story CI-016. Not scheduled.
 
 ### 9.3 Technical risks
 
 - False merges damage trust → conservative auto-link threshold, user split, correction feedback.
 - Recheck cost and blocks → 7-day cadence, scope limited to linked/followed listings, per-host budgets.
-- Legal exposure from people data on hosted → Phase 4 gated on Q4.
+- Global text storage growth → one row per distinct content hash, compressed; at about 1M observations a year this stays in the low GBs.
 
 ## 10. User stories
 
@@ -372,14 +391,18 @@ New tables, all SQLite/Drizzle, matching existing conventions:
 | CI-013 | As an applicant, I want an alert when a role I was rejected from/ghosted on is reposted. | Medium | In-app alert linking both observations and known recruiters. |
 | CI-014 | As a targeted seeker, I want a weekly digest of hiring changes at followed companies. | Medium | ≤ 10 items sorted by magnitude, each linking to company page. |
 | CI-015 | As an operator, I want no cross-tenant leakage of people/outcomes. | High | Cross-tenant tests on every new endpoint; pooled outcome stat with < k contributors returns null. |
+| CI-016 | (Later phase) As a targeted seeker, I want to scan a company's LinkedIn people from my own browser session. | Later | Preview-then-confirm; source "LinkedIn (browser)" + profile URL; stops cleanly on checkpoint/captcha. |
 
 ## 11. Open questions
 
 - **Q1**: Repost window: is 30 days the right cut-off between `repost` and `relist`? Proposed: tune on the backfill data.
-- **Q2**: LinkedIn company profile people. The public page shows only a few leaders, and the full People tab needs a login. Is v1 limited to public page + user paste/import, or does the user's own logged-in browser session (browser-use) count as in scope? **TBD with the product owner.**
-- **Q3**: May full JD text be stored in the global ledger, which would help matching and drift analysis, or only hashes and shingles? Depends on source ToS. **TBD.**
-- **Q4**: Legal review of storing third-party contact data on hosted multi-tenant (legitimate-interest assessment, privacy notice). **Blocks Phase 4 on hosted.**
-- **Q5**: Should pooled ledger data be shareable between separate self-hosted instances (opt-in federation)? Out of scope for v1.
+
+Resolved:
+
+- **Q2**: Browser-assisted LinkedIn capture is out of scope for v1 and sketched as a later phase in §4.9.
+- **Q3**: Full normalized JD text is stored globally, deduplicated by content hash, with contact details stripped (§8.4).
+- **Q4**: Legal topics are not part of this PRD.
+- **Q5**: Federation between self-hosted instances is out of scope (§2.3).
 
 ## 12. Research references
 
@@ -387,4 +410,3 @@ New tables, all SQLite/Drizzle, matching existing conventions:
 - Time-to-fill definitions & benchmarks: [Workable time-to-hire by industry](https://resources.workable.com/tutorial/time-to-hire-industry), [Paylocity time to fill](https://www.paylocity.com/resources/glossary/time-to-fill/), [Indeed time-to-fill vs time-to-hire](https://www.indeed.com/hire/c/info/time-to-fill-vs-time-to-hire)
 - Posting data as hiring signal: [TheirStack job data guide](https://theirstack.com/en/docs/guides/how-to-use-job-data-for-investment-research.md), [Revelio Labs job posting trends](https://www.reveliolabs.com/blog/job-posting-data-trends), [Indeed Hiring Lab](https://hiringlab.indeed.com/?p=19670)
 - Job dedup / entity resolution: [arXiv 2406.06257](https://arxiv.org/abs/2406.06257), [Cedefop OJA deduplication](https://www.cedefop.europa.eu/files/session4.2_-_oja_deduplication.pdf), [US10043157B2](https://patents.google.com/patent/US10043157), [dev.to: dedupe across boards](https://dev.to/get_anything/the-same-job-is-posted-on-three-boards-heres-how-to-deduplicate-job-listings-properly-2862)
-- Privacy: [ICO data protection and recruitment](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/employment/recruitment-and-selection/data-protection-and-recruitment/), [Workable on legitimate interest](https://resources.workable.com/tutorial/how-to-approach-gdpr-legitimate-interest-in-recruiting)
