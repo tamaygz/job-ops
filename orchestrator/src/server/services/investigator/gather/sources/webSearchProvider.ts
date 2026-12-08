@@ -2,15 +2,18 @@ import { logger } from "@infra/logger";
 import { sanitizeError } from "@infra/sanitize";
 import * as sourceService from "@server/services/investigator/sourceService";
 import * as timelineService from "@server/services/investigator/timelineService";
-import { runWebSearch } from "@server/services/web-search/service";
-import type { InvestigatorProvider } from "../types";
+import {
+  runWebSearch,
+  type WebSearchRunResult,
+} from "@server/services/web-search/service";
+import type { InvestigatorGatherContext, InvestigatorProvider } from "../types";
 import { truncateText } from "../utils/text";
 
 const log = logger.child({ source: "webSearchProvider" });
 
 const MAX_EXCERPT_CHARS = 1200;
 
-function inferSourceType(
+export function inferSourceType(
   url: string | null,
 ): "news_article" | "review_site" | "public_profile" | "other_web_page" {
   if (!url) return "other_web_page";
@@ -35,6 +38,39 @@ function buildQuery(companyName: string, companyUrl: string | null): string {
   }
 }
 
+export async function recordSearchQuery(
+  context: InvestigatorGatherContext,
+  query: string,
+  search: WebSearchRunResult,
+): Promise<void> {
+  await timelineService
+    .writeEvent(
+      context.dossierId,
+      "search_queried",
+      {
+        query,
+        resultCount: search.results.length,
+        providersAttempted: search.providersAttempted,
+        providers: search.providerOutcomes.map((o) => ({
+          id: o.providerId,
+          name: o.displayName,
+          status: o.status,
+          resultCount: o.resultCount,
+          ...(o.message ? { message: o.message } : {}),
+        })),
+      },
+      { runId: context.runId },
+    )
+    .catch((err: unknown) => {
+      log.warn("Failed to record search_queried timeline event", {
+        dossierId: context.dossierId,
+        error: sanitizeError(
+          err instanceof Error ? err : new Error(String(err)),
+        ),
+      });
+    });
+}
+
 export const webSearchProvider: InvestigatorProvider = {
   id: "web_search",
   displayName: "Web search",
@@ -47,32 +83,7 @@ export const webSearchProvider: InvestigatorProvider = {
 
     const search = await runWebSearch(query);
 
-    await timelineService
-      .writeEvent(
-        context.dossierId,
-        "search_queried",
-        {
-          query,
-          resultCount: search.results.length,
-          providersAttempted: search.providersAttempted,
-          providers: search.providerOutcomes.map((o) => ({
-            id: o.providerId,
-            name: o.displayName,
-            status: o.status,
-            resultCount: o.resultCount,
-            ...(o.message ? { message: o.message } : {}),
-          })),
-        },
-        { runId: context.runId },
-      )
-      .catch((err: unknown) => {
-        log.warn("Failed to record search_queried timeline event", {
-          dossierId: context.dossierId,
-          error: sanitizeError(
-            err instanceof Error ? err : new Error(String(err)),
-          ),
-        });
-      });
+    await recordSearchQuery(context, query, search);
 
     if (search.providersAttempted === 0) {
       return {

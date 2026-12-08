@@ -104,7 +104,11 @@ export const DEFAULT_INVESTIGATOR_SOURCE_PROVIDERS = [
   "company_site",
   "web_search",
 ];
-export const DEFAULT_INVESTIGATOR_PEOPLE_PROVIDERS = ["source_text"];
+export const DEFAULT_INVESTIGATOR_PEOPLE_PROVIDERS = [
+  "web_search_people",
+  "ai_extract",
+  "source_text",
+];
 export const DEFAULT_INVESTIGATOR_SALARY_PROVIDERS = [
   "job_metadata",
   "source_text",

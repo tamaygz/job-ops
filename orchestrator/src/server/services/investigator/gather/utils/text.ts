@@ -32,6 +32,7 @@ const TITLE_KEYWORDS = [
   // Not bare "talent", "engineering", "product" or "people": as department
   // words they turn nav links ("Open Positions - Engineering") into people.
   "talent acquisition",
+  "geschäftsführer",
 ] as const;
 
 // One capitalised name word, allowing "O'Neil" and "Anne-Marie"; no `i` flag so
@@ -42,6 +43,22 @@ const NAME = String.raw`${NAME_WORD}(?:[^\S\r\n]+${NAME_WORD}){1,2}`;
 const NAME_TITLE_REGEX = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(${NAME})\s*(?:-|,|–|—|\(|\|)\s*([^\n\r]{3,80})`,
   "gu",
+);
+
+// A whole line that is only a name, as on team cards ("Anna Schmidt" then
+// "Head of Engineering" on the next line).
+const NAME_LINE_REGEX = new RegExp(String.raw`^${NAME}$`, "u");
+const MAX_CARD_TITLE_CHARS = 80;
+
+// Legal notice (Impressum) lines: "Geschäftsführer: Max Mustermann",
+// "Geschäftsführung: A, B und C", "Vertreten durch: ...", "Managing Director: ...".
+// Names may follow on the next line; the list is split in code to stay linear.
+const IMPRINT_REGEX =
+  /\b(Geschäftsführer(?:in)?|Geschäftsführung|Vertreten durch|Managing Directors?)\s*:\s*(\S[^\n]{0,200})/gu;
+const IMPRINT_NAME_SEPARATOR = /,|;|&|\bund\b|\band\b/u;
+const NAME_AT_START_REGEX = new RegExp(
+  String.raw`^${NAME}(?![\p{L}\p{N}])`,
+  "u",
 );
 
 const TITLE_PREFIX_REGEX = new RegExp(
@@ -84,28 +101,44 @@ export function extractPeopleCandidates(text: string): PersonCandidate[] {
   const candidates: PersonCandidate[] = [];
   const seen = new Set<string>();
 
-  for (const match of text.matchAll(NAME_TITLE_REGEX)) {
-    const fullName = cleanPersonName(match[1] ?? "");
-    const title = match[2]?.trim() ?? "";
-    if (!fullName || !title) continue;
-    if (!looksLikePersonTitle(title)) continue;
+  const add = (rawName: string, rawTitle: string) => {
+    const fullName = cleanPersonName(rawName);
+    const title = rawTitle.trim();
+    if (!fullName || !title) return;
+    if (!looksLikePersonTitle(title)) return;
 
     const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
     candidates.push({ fullName, title });
+  };
+
+  for (const match of text.matchAll(NAME_TITLE_REGEX)) {
+    add(match[1] ?? "", match[2] ?? "");
   }
 
   for (const match of text.matchAll(TITLE_PREFIX_REGEX)) {
-    const title = match[1]?.trim() ?? "";
-    const fullName = cleanPersonName(match[2] ?? "");
-    if (!fullName || !title) continue;
-    if (!looksLikePersonTitle(title)) continue;
+    add(match[2] ?? "", match[1] ?? "");
+  }
 
-    const key = `${fullName.toLowerCase()}|${title.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    candidates.push({ fullName, title });
+  for (const match of text.matchAll(IMPRINT_REGEX)) {
+    const title = match[1].startsWith("Managing")
+      ? "Managing Director"
+      : "Geschäftsführer";
+    for (const part of match[2].split(IMPRINT_NAME_SEPARATOR)) {
+      const name = part.trim().match(NAME_AT_START_REGEX)?.[0];
+      if (name) add(name, title);
+    }
+  }
+
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    const title = lines[i + 1];
+    if (title.length > MAX_CARD_TITLE_CHARS) continue;
+    if (NAME_LINE_REGEX.test(lines[i])) add(lines[i], title);
   }
 
   return candidates;
@@ -147,6 +180,7 @@ export function inferPersonType(title: string): PersonType {
     lower.includes("coo") ||
     lower.includes("vp") ||
     lower.includes("director") ||
+    lower.includes("geschäftsführ") ||
     lower.includes("head")
   ) {
     return "executive";

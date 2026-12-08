@@ -193,23 +193,25 @@ Research runs go through phases. Each phase uses specific providers to collect d
 | **People Scan** | ✓ | ✓ | — | ✓ |
 | **Dossier Refresh** | ✓ | ✓ | ✓ | ✓ |
 
-### Sources phase — the only non-LLM external retrieval phase
+### Sources phase
 
-The sources phase is the only non-LLM phase that makes outbound network requests. It runs up to three providers in sequence:
+The sources phase fetches pages and search results. It runs up to three providers in sequence:
 
 | Provider | ID | Retrieval mode | What it does | Timeline event |
 |---|---|---|---|---|
 | **Linked jobs** | `linked_jobs` | Internal (DB) | Reads jobs already linked to the dossier and saves their metadata as sources. No external network calls. | `source_saved` |
-| **Company site** | `company_site` | Direct HTTP fetch | Fetches the dossier's company URL plus common subpaths (`/about`, `/about-us`, `/company`, `/team`, `/careers`, `/jobs`, `/contact`). Extracts page text and saves as sources. | `url_fetched` per page, then `source_saved` |
+| **Company site** | `company_site` | Direct HTTP fetch | Fetches the dossier's company URL plus common subpaths (`/about`, `/about-us`, `/company`, `/team`, `/our-team`, `/about/team`, `/about-us/team`, `/people`, `/leadership`, `/management`, `/careers`, `/jobs`, `/contact`, `/impressum`, `/imprint`), four at a time. Up to 6 more same-host pages linked from the homepage or `/about` are fetched when their path or link text looks like a people page (team, leadership, management, people, about, founders, imprint, our story). Extracts page text (up to 20,000 characters per page) and saves as sources. | `url_fetched` per page, then `source_saved` |
 | **Web search** | `web_search` | Web search APIs | Queries external search providers (Bing, Brave, SearXNG) for the company name. Saves search result snippets as sources. | `search_queried` with per-provider outcomes, then `source_saved` per result |
 
 All three are enabled by default. You can change which providers run in **Settings → Investigator → Source providers**.
 
-### People phase (internal only)
+### People phase
 
-Parses already-saved source text for people names and titles. No external network calls. Uses:
+Finds people named in the dossier's sources. AI extraction is the default; the regex extractor is only a fallback. All three providers are enabled by default (setting `investigatorPeopleProviders`, default `["web_search_people", "ai_extract", "source_text"]`); change the setting to pick which run. Installs that still had the old regex-only default (`["source_text"]`) are moved to the new default once on upgrade; any other choice is kept. They run in this order:
 
-- **Source text extraction** (`source_text`): regex-based extraction of person candidates from source excerpts.
+- **People web search** (`web_search_people`): runs three queries through your configured web search providers — `site:linkedin.com/in "<company>"`, `"<company>" (CEO OR founder OR "managing director" OR CTO OR "head of")` and `"<company>" (recruiter OR "talent acquisition" OR "hiring manager")` — and saves each result (title and snippet) as a source; LinkedIn results are saved as public profiles. Each query writes a `search_queried` event. Skipped when no search provider is configured.
+- **AI people extraction** (`ai_extract`): sends the company name and source titles, URLs and excerpts (including unreviewed sources) to your configured LLM provider and asks for the individual people affiliated with the company that the sources name, with their role, a person type and the number of the source that names them. A person is saved only if their name appears in the excerpt of the cited source, so invented names are dropped. Sources marked Rejected are never sent. Company site pages and public profiles go first; at most 3 LLM calls of about 40,000 characters of excerpts each are made per run, and anything beyond that is not sent. Up to 25 people are saved per run, linked to the cited source, with the matching quote in their notes.
+- **Source text extraction** (`source_text`): the fallback when AI extraction is not enabled, no LLM is configured, or every AI call fails. When AI extraction succeeds it is skipped. When it runs after a failed AI extraction and succeeds, the AI failure is shown as a progress message and does not mark the run as partially failed. Regex-based extraction of person candidates from source excerpts. It reads "Name - Title" and "Title Name" phrases and team-card layouts where a name line is followed by a title line. Legal-notice lines such as "Geschäftsführer: Max Mustermann", "Geschäftsführung: A, B", "Vertreten durch: …" and "Managing Director: …" become people with the title Geschäftsführer or Managing Director. Company site pages keep their block structure (headings, paragraphs, list items become separate lines), and schema.org JSON-LD `Person` entries (including an organization's founders and employees) are added to the excerpt as "Name - Title" lines.
 
 ### Salary phase (internal only)
 
