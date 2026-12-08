@@ -2,10 +2,12 @@ import { logger } from "@infra/logger";
 import { sanitizeError } from "@infra/sanitize";
 import type { InvestigatorGatherContext } from "../types";
 import { sourceTextPeopleProvider } from "./sourceTextProvider";
+import { webSearchPeopleProvider } from "./webSearchPeopleProvider";
 
 const log = logger.child({ service: "investigatorPeople" });
 
-const PEOPLE_PROVIDERS = [sourceTextPeopleProvider];
+// Order matters: search saves sources before the extractors read them.
+const PEOPLE_PROVIDERS = [webSearchPeopleProvider, sourceTextPeopleProvider];
 
 function resolveEnabledProviders(context: InvestigatorGatherContext) {
   const enabled = new Set(

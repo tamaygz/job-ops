@@ -184,9 +184,9 @@ Research runs go through phases. Each phase uses specific providers to collect d
 | **People Scan** | ✓ | ✓ | — | ✓ |
 | **Dossier Refresh** | ✓ | ✓ | ✓ | ✓ |
 
-### Sources phase — the only non-LLM external retrieval phase
+### Sources phase
 
-The sources phase is the only non-LLM phase that makes outbound network requests. It runs up to three providers in sequence:
+The sources phase fetches pages and search results. It runs up to three providers in sequence:
 
 | Provider | ID | Retrieval mode | What it does | Timeline event |
 |---|---|---|---|---|
@@ -196,10 +196,11 @@ The sources phase is the only non-LLM phase that makes outbound network requests
 
 All three are enabled by default. You can change which providers run in **Settings → Investigator → Source providers**.
 
-### People phase (internal only)
+### People phase
 
-Parses already-saved source text for people names and titles. No external network calls. Uses:
+Finds people named in the dossier's sources. Uses, in this order:
 
+- **People web search** (`web_search_people`): runs three queries through your configured web search providers — `site:linkedin.com/in "<company>"`, `"<company>" (CEO OR founder OR "managing director" OR CTO OR "head of")` and `"<company>" (recruiter OR "talent acquisition" OR "hiring manager")` — and saves each result (title and snippet) as a source; LinkedIn results are saved as public profiles. Each query writes a `search_queried` event. Skipped when no search provider is configured.
 - **Source text extraction** (`source_text`): regex-based extraction of person candidates from source excerpts. It reads "Name - Title" and "Title Name" phrases and team-card layouts where a name line is followed by a title line. Legal-notice lines such as "Geschäftsführer: Max Mustermann", "Geschäftsführung: A, B", "Vertreten durch: …" and "Managing Director: …" become people with the title Geschäftsführer or Managing Director. Company site pages keep their block structure (headings, paragraphs, list items become separate lines), and schema.org JSON-LD `Person` entries (including an organization's founders and employees) are added to the excerpt as "Name - Title" lines.
 
 ### Salary phase (internal only)
