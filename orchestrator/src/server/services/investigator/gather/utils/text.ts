@@ -46,7 +46,7 @@ const NAME_TITLE_REGEX = new RegExp(
 );
 
 const TITLE_PREFIX_REGEX = new RegExp(
-  String.raw`\b(CEO|CTO|CFO|COO|Chief[^\n,]{0,40}|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Talent|Hiring Manager)\s+(${NAME})(?![\p{L}\p{N}])`,
+  String.raw`\b(CEO|CTO|CFO|COO|Chief(?:\s+\p{Lu}\p{Ll}+)*?\s+Officer|Chief of Staff|Founder|Co-Founder|President|VP|Vice President|Director|Head|Manager|Recruiter|Talent|Hiring Manager)\s+(${NAME})(?![\p{L}\p{N}])`,
   "gu",
 );
 

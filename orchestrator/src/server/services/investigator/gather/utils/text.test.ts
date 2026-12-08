@@ -74,6 +74,11 @@ describe("extractPeopleCandidates", () => {
     ["Anne-Marie O'Neil | VP Sales", "Anne-Marie O'Neil", "VP Sales"],
     ["John Smith - Hiring Manager", "John Smith", "Hiring Manager"],
     ["Our CTO Jane Doe joined in May", "Jane Doe", "CTO"],
+    [
+      "Chief Technology Officer Anna Maria Schmidt joined",
+      "Anna Maria Schmidt",
+      "Chief Technology Officer",
+    ],
   ])("extracts the person from %j", (text, fullName, title) => {
     expect(extractPeopleCandidates(text)).toEqual([{ fullName, title }]);
   });
