@@ -163,8 +163,7 @@ function stripHtml(value: string): string {
   return decodeHtml(
     value
       .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/p>\s*<p[^>]*>/gi, "\n")
-      .replace(/<\/li>\s*<li[^>]*>/gi, "\n")
+      .replace(/<\/?(?:p|ul|ol|li|div|h[1-6])\b[^>]*>/gi, "\n")
       .replace(
         // Strip all tags except inline formatting: <strong>, <b>, <em>, <i> and their closing variants
         /<(?!strong\b|b\b|em\b|i\b|\/strong\b|\/b\b|\/em\b|\/i\b)\/?[a-zA-Z0-9]+(?:\s+[^>]*)?>/gi,
@@ -404,16 +403,40 @@ function buildCustomFieldItems(
 }
 
 function buildExperienceEntries(resumeJson: RecordLike): LatexResumeEntry[] {
-  return getVisibleSectionItems(resumeJson, "experience").map(
-    (item, index) => ({
-      title: toText(item.company, `Experience ${index + 1}`),
-      subtitle:
-        joinNonEmpty([toText(item.position), toText(item.location)], " / ") ||
-        null,
-      date: toText(item.period) || null,
-      bullets: extractBullets(item.description),
-      url: toText(getByPath(item, "website.url")) || undefined,
-    }),
+  return getVisibleSectionItems(resumeJson, "experience").flatMap(
+    (item, index) => {
+      const location = toText(item.location).trim() || null;
+      const toEntry = (
+        position: string,
+        period: unknown,
+        description: unknown,
+      ): LatexResumeEntry => ({
+        title: toText(item.company, `Experience ${index + 1}`),
+        subtitle: joinNonEmpty([position, location], " / ") || null,
+        position: position.trim() || null,
+        location,
+        date: toText(period) || null,
+        bullets: extractBullets(description),
+        url: toText(getByPath(item, "website.url")) || undefined,
+      });
+      const parent = toEntry(
+        toText(item.position),
+        item.period,
+        item.description,
+      );
+      const roles = asArray(item.roles).map((role) => asRecord(role) ?? {});
+      if (roles.length === 0) return [parent];
+
+      // RxResume v5 roles: one entry per role, parent kept only if it has its own text.
+      const roleEntries = roles.map((role) =>
+        toEntry(
+          toText(role.position) || toText(item.position),
+          role.period,
+          role.description,
+        ),
+      );
+      return parent.bullets.length > 0 ? [parent, ...roleEntries] : roleEntries;
+    },
   );
 }
 
@@ -424,6 +447,9 @@ function buildEducationEntries(resumeJson: RecordLike): LatexResumeEntry[] {
       joinNonEmpty([toText(item.degree), toText(item.area)], ", ") || null,
     secondarySubtitle:
       joinNonEmpty([toText(item.location), toText(item.grade)], " | ") || null,
+    position:
+      joinNonEmpty([toText(item.degree), toText(item.area)], ", ") || null,
+    location: toText(item.location).trim() || null,
     date: toText(item.period) || null,
     bullets: extractBullets(item.description),
     url: toText(getByPath(item, "website.url")) || undefined,
@@ -511,6 +537,8 @@ function buildVolunteerEntries(resumeJson: RecordLike): LatexResumeEntry[] {
   return getVisibleSectionItems(resumeJson, "volunteer").map((item, index) => ({
     title: toText(item.organization, `Volunteer ${index + 1}`),
     subtitle: toText(item.location).trim() || null,
+    position: null,
+    location: toText(item.location).trim() || null,
     date: toText(item.period) || null,
     bullets: extractBullets(item.description),
     url: toText(getByPath(item, "website.url")) || undefined,
