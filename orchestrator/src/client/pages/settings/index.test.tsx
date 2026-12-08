@@ -330,6 +330,25 @@ describe("SettingsPage", () => {
     expect(toast.success).toHaveBeenCalledWith("Settings saved");
   });
 
+  it("submits only server-editable settings for a regular user", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({
+      ...baseSettings,
+      editableKeys: ["model"],
+    });
+    vi.mocked(api.updateSettings).mockResolvedValue(baseSettings);
+    renderPage();
+    await openModelSection();
+
+    const modelInput = screen.getByLabelText(/default model/i);
+    await waitFor(() => expect(modelInput).toBeEnabled());
+    fireEvent.change(modelInput, { target: { value: "gpt-4" } });
+    fireEvent.click(getSaveButton());
+
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalled());
+    expect(api.updateSettings).toHaveBeenCalledWith({ model: "gpt-4" });
+    expect(screen.queryByText("Backup")).not.toBeInTheDocument();
+  });
+
   it("renders the logs section with live updates and follow-output control", async () => {
     vi.mocked(api.getSettings).mockResolvedValue(baseSettings);
 
