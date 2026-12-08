@@ -155,6 +155,27 @@ export function useCancelRun() {
 // Source mutations
 // ---------------------------------------------------------------------------
 
+export function useReviewPendingSources() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      dossierId,
+      reviewState,
+      host,
+    }: {
+      dossierId: string;
+      reviewState: "verified" | "rejected";
+      host?: string | null;
+    }) =>
+      investigatorApi.reviewPendingSources(dossierId, { reviewState, host }),
+    onSuccess: async (_data, variables) => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.investigator.sources(variables.dossierId),
+      });
+    },
+  });
+}
+
 export function useCreateSource() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -25,6 +25,7 @@ import type {
 } from "@shared/types";
 import { PersonType } from "@shared/types";
 import type { JsonSchemaDefinition, LlmResponse } from "../llm/types";
+import { isAcceptedSource } from "./sourceConfidence";
 import { writeEvent } from "./timelineService";
 
 const log = logger.child({ service: "summaryService" });
@@ -138,15 +139,17 @@ export function buildSummaryPrompt(
   return `${header}${questionSection}${peopleSection}\n\n## Sources\n${excerpts || "No sources available."}`;
 }
 
-function isReviewed(source: InvestigatorSource): boolean {
-  return (
-    source.reviewState === "verified" || source.reviewState === "low_confidence"
-  );
+export async function hasSummarySources(dossierId: string): Promise<boolean> {
+  const sources = await sourceRepo.findByDossier(dossierId);
+  return sources.some(isAcceptedSource);
 }
 
-export async function hasReviewedSources(dossierId: string): Promise<boolean> {
-  const sources = await sourceRepo.findByDossier(dossierId);
-  return sources.some(isReviewed);
+// Your own decisions first, then the scorer's surest; keeps them inside the source limit.
+const CONFIDENCE_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+function summaryRank(s: InvestigatorSource): number {
+  return s.reviewedBy === "user"
+    ? -1
+    : (CONFIDENCE_RANK[s.confidence ?? ""] ?? 3);
 }
 
 export async function regenerateSummary(
@@ -158,11 +161,12 @@ export async function regenerateSummary(
   const dossier = await dossierRepo.findById(dossierId);
   if (!dossier) throw notFound("Dossier not found");
 
-  const allSources = await sourceRepo.findByDossier(dossierId);
-  const sources = allSources.filter(isReviewed);
+  const sources = (await sourceRepo.findByDossier(dossierId))
+    .filter(isAcceptedSource)
+    .sort((a, b) => summaryRank(a) - summaryRank(b));
   if (sources.length === 0) {
     throw unprocessableEntity(
-      "Mark at least one source Verified or Low confidence before generating a summary.",
+      "No usable sources yet. Accept at least one source in the Sources tab before generating a summary.",
     );
   }
   const summarySettings = await loadInvestigatorSummarySettings();

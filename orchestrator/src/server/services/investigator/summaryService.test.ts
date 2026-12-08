@@ -302,7 +302,13 @@ describe("investigator summaryService", () => {
       companyUrl: null,
     } as never);
     vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
-      { title: "S", capturedExcerpt: "x", reviewState: "unreviewed" },
+      {
+        title: "S",
+        capturedExcerpt: "x",
+        reviewState: "unreviewed",
+        sourceType: "other_web_page",
+        sourceHost: "example.com",
+      },
     ] as InvestigatorSource[]);
 
     await expect(
@@ -310,7 +316,7 @@ describe("investigator summaryService", () => {
     ).rejects.toMatchObject({
       status: 422,
       message:
-        "Mark at least one source Verified or Low confidence before generating a summary.",
+        "No usable sources yet. Accept at least one source in the Sources tab before generating a summary.",
     });
     expect(summaryRepo.create).not.toHaveBeenCalled();
   });

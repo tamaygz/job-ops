@@ -199,9 +199,17 @@ export interface InvestigatorSource {
   reviewState: ReviewState;
   reviewerNote: string | null;
   contentHash: string | null;
+  /** How sure the system is that this source is about the dossier's company. */
+  confidence: ConfidenceLabel | null;
+  /** Short human-readable reason for `confidence` or for an inherited decision. */
+  confidenceReason: string | null;
+  /** Who set `reviewState`: the scorer ("system") or a person ("user"). */
+  reviewedBy: SourceReviewedBy | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export type SourceReviewedBy = "system" | "user";
 
 export interface InvestigatorPerson {
   id: string;

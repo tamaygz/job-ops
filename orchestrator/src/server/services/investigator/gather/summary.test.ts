@@ -64,9 +64,13 @@ describe("runSummaryPhase", () => {
     expect(summaryRepo.create).not.toHaveBeenCalled();
   });
 
-  it("skips summaries until a source is reviewed", async () => {
+  it("skips summaries while only unreviewed third-party sources exist", async () => {
     vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
-      { reviewState: "unreviewed" },
+      {
+        reviewState: "unreviewed",
+        sourceType: "other_web_page",
+        sourceHost: "example.com",
+      },
     ] as InvestigatorSource[]);
     const reportProgress = vi.fn();
 
@@ -79,6 +83,28 @@ describe("runSummaryPhase", () => {
         phase: "summary",
         message: "Summary waits for source review",
       }),
+    );
+  });
+
+  it("generates once any source is accepted, including automatically", async () => {
+    vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
+      {
+        title: "About",
+        capturedExcerpt: "x",
+        reviewState: "verified",
+        reviewedBy: "system",
+        sourceType: "company_site",
+      },
+    ] as InvestigatorSource[]);
+    const reportProgress = vi.fn();
+
+    await runSummaryPhase(makeContext(reportProgress));
+
+    expect(reportProgress).not.toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Summary waits for source review" }),
+    );
+    expect(reportProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Failed to generate company brief" }),
     );
   });
 });

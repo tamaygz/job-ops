@@ -60,7 +60,7 @@ describe.sequential("Sources API routes", () => {
   // POST /:dossierId/sources — create source
   // ---------------------------------------------------------------------------
 
-  it("creates a source and returns 201 with reviewState unreviewed", async () => {
+  it("creates a source, scores it and returns 201", async () => {
     const { data: dossier } = await createDossier();
     const res = await createSource(dossier.id);
     const body = await res.json();
@@ -69,8 +69,58 @@ describe.sequential("Sources API routes", () => {
     expect(body.ok).toBe(true);
     expect(body.data.dossierId).toBe(dossier.id);
     expect(body.data.sourceType).toBe("manual_note");
-    expect(body.data.reviewState).toBe("unreviewed");
+    expect(body.data.reviewState).toBe("verified");
+    expect(body.data.confidence).toBe("high");
+    expect(body.data.reviewedBy).toBe("system");
     expect(body.data.contentHash).toBeTruthy();
+  });
+
+  it("bulk-accepts sources waiting for review, optionally by host", async () => {
+    const { data: dossier } = await createDossier();
+    const third = (host: string, excerpt: string) =>
+      createSource(dossier.id, {
+        sourceType: "other_web_page",
+        url: `https://${host}/p/${excerpt.length}`,
+        capturedExcerpt: excerpt,
+      });
+    await third("blog.example", "unrelated one");
+    await third("blog.example", "unrelated two");
+    await third("other.example", "unrelated three");
+
+    const byHost = await fetch(dossiersUrl(`/${dossier.id}/sources/review`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewState: "verified", host: "blog.example" }),
+    });
+    expect((await byHost.json()).data.updated).toBe(2);
+
+    const rest = await fetch(dossiersUrl(`/${dossier.id}/sources/review`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewState: "rejected" }),
+    });
+    expect((await rest.json()).data.updated).toBe(1);
+
+    const list = await (
+      await fetch(dossiersUrl(`/${dossier.id}/sources`))
+    ).json();
+    const states = Object.fromEntries(
+      list.data.map((x: { sourceHost: string; reviewState: string }) => [
+        x.sourceHost,
+        x.reviewState,
+      ]),
+    );
+    expect(states).toEqual({
+      "blog.example": "verified",
+      "other.example": "rejected",
+    });
+
+    const bad = await fetch(dossiersUrl(`/${dossier.id}/sources/review`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewState: "outdated" }),
+    });
+    expect(bad.status).toBe(400);
   });
 
   it("derives sourceHost from url when url is provided", async () => {
