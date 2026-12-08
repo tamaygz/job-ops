@@ -23,6 +23,7 @@ import type {
   SummaryReviewState,
   SummaryType,
 } from "@shared/types";
+import { PersonType } from "@shared/types";
 import type { JsonSchemaDefinition, LlmResponse } from "../llm/types";
 import { writeEvent } from "./timelineService";
 
@@ -161,15 +162,24 @@ export async function regenerateSummary(
   const sources = allSources.filter(isReviewed);
   if (sources.length === 0) {
     throw unprocessableEntity(
-      "Review at least one source before generating a summary",
+      "Mark at least one source Verified or Low confidence before generating a summary.",
     );
   }
   const summarySettings = await loadInvestigatorSummarySettings();
   // Company briefs don't need names; keep person data out of that prompt.
+  // Others get at most 50 people, recruiters and hiring managers first
+  // (PersonType's declared order), so a big dossier can't flood the prompt.
+  const personRank = Object.values(PersonType);
   const people =
     summaryType === "company_brief"
       ? undefined
-      : await peopleRepo.findByDossier(dossierId);
+      : (await peopleRepo.findByDossier(dossierId))
+          .sort(
+            (a, b) =>
+              personRank.indexOf(a.personType) -
+              personRank.indexOf(b.personType),
+          )
+          .slice(0, 50);
 
   const prompt = buildSummaryPrompt(
     dossier.companyName,

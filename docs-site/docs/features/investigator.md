@@ -93,19 +93,19 @@ After a run completes, candidate sources appear in the **Sources** panel.
 For each source:
 
 - Read the excerpt.
-- Mark it **Accepted** to add it to the dossier, or **Rejected** to discard it.
-- Accepted sources become part of the permanent dossier record.
+- Mark it **Verified** or **Low confidence** to use it, or **Rejected** to discard it.
+- Only **Verified** and **Low confidence** sources feed summaries.
 
-Unreviewed sources do not affect summaries. Summary generation waits until you have reviewed the run's sources: if no source on the dossier is accepted yet, the run skips the summary step and shows **Summary waits for source review**. Regenerate the summary once you have accepted at least one source.
+Unreviewed sources do not affect summaries. A run completes without a summary until the dossier has at least one source marked **Verified** or **Low confidence**. The check covers the whole dossier, not just the current run's sources. Once you have marked one, regenerate the summary.
 
 ### Generate and read summaries
 
-Summaries are AI-generated briefs derived from the accepted sources on the dossier.
+Summaries are AI-generated briefs derived from the dossier's sources marked **Verified** or **Low confidence**.
 
 You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many reviewed sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations.
 
 1. In the dossier, open the **Summary** panel.
-2. Click **Regenerate Summary** to produce a fresh summary from current accepted sources. If no source is accepted yet, JobOps refuses and asks you to review a source first.
+2. Click **Regenerate Summary** to produce a fresh summary from those sources. If none is marked yet, JobOps refuses and asks you to mark at least one source **Verified** or **Low confidence**.
 3. Read and evaluate the output.
 
 If the AI call fails, JobOps shows an error and keeps the previous summary. During a research run, a failed summary marks the run as partially failed; the other phases' results are kept.
@@ -211,7 +211,7 @@ Extracts salary data from existing sources. No external network calls. Uses:
 
 ### Summary phase (LLM call)
 
-Generates AI summaries from accepted sources. Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of each person in the dossier; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
+Generates AI summaries from sources marked **Verified** or **Low confidence**. Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of up to 50 people in the dossier, recruiters and hiring managers first; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
 
 - Company Brief → `company_brief`, `interview_angles`
 - People Scan → `people_brief`
@@ -304,7 +304,7 @@ If you created dossiers at different points under slightly different company nam
 
 ### Summary does not reflect recent sources
 
-Summaries are generated from accepted sources only. If you recently accepted new sources, regenerate the summary.
+Summaries are generated only from sources marked **Verified** or **Low confidence**. If you recently marked new sources, regenerate the summary.
 
 **Fix:** Open the Summary panel and click **Regenerate Summary**.
 

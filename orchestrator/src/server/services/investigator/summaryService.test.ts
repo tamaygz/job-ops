@@ -309,6 +309,8 @@ describe("investigator summaryService", () => {
       regenerateSummary("dossier-1", "company_brief"),
     ).rejects.toMatchObject({
       status: 422,
+      message:
+        "Mark at least one source Verified or Low confidence before generating a summary.",
     });
     expect(summaryRepo.create).not.toHaveBeenCalled();
   });
@@ -324,6 +326,11 @@ describe("investigator summaryService", () => {
       { title: "S", capturedExcerpt: "x", reviewState: "verified" },
     ] as InvestigatorSource[]);
     vi.mocked(peopleRepo.findByDossier).mockResolvedValue([
+      ...Array.from({ length: 60 }, (_, i) => ({
+        fullName: `Employee ${i}`,
+        title: null,
+        personType: "employee",
+      })),
       { fullName: "Jane Doe", title: "CTO", personType: "hiring_manager" },
     ] as InvestigatorPerson[]);
     vi.mocked(summaryRepo.create).mockResolvedValue({
@@ -343,8 +350,9 @@ describe("investigator summaryService", () => {
     const [[input]] = callJson.mock.calls as Array<
       [{ messages: Array<{ role: string; content: string }> }]
     >;
-    expect(input.messages[1]?.content).toContain(
-      "## People\n- Jane Doe, CTO (hiring manager)",
-    );
+    const content = input.messages[1]?.content ?? "";
+    expect(content).toContain("## People\n- Jane Doe, CTO (hiring manager)");
+    // Capped at 50: Jane plus 49 employees.
+    expect(content.match(/^- /gm)).toHaveLength(50);
   });
 });
