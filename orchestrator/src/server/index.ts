@@ -19,6 +19,7 @@ import { attachChallengeViewerUpgradeProxy } from "./services/challenge-viewer";
 import { initializeDemoModeServices } from "./services/demo-mode";
 import { applyStoredEnvOverrides } from "./services/envSettings";
 import { initializeHistoricalServerEventReplaySafely } from "./services/historical-product-analytics";
+import { failInterruptedRuns } from "./services/investigator/runService";
 import { initialize as initializeVisaSponsors } from "./services/visa-sponsors/index";
 
 const AUTH_SESSION_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -55,6 +56,15 @@ async function startServer() {
       "Extractor registry initialization failed outside production. Server startup aborted.",
     );
     return;
+  }
+
+  // Before listening, so runs started after boot are never swept up.
+  try {
+    await failInterruptedRuns();
+  } catch (error) {
+    logger.warn("Failed to recover interrupted investigator runs", {
+      error: sanitizeUnknown(error),
+    });
   }
 
   const app = createApp();

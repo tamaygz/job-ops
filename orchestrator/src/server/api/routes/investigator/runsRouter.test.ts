@@ -226,4 +226,55 @@ describe.sequential("Runs API routes", () => {
     expect(res.status).toBe(409);
     expect(body.error.code).toBe("CONFLICT");
   });
+
+  // ---------------------------------------------------------------------------
+  // Startup recovery
+  // ---------------------------------------------------------------------------
+
+  it("fails queued and running runs interrupted by a restart so new runs can start", async () => {
+    const { data: dossier } = await createDossier();
+    const queuedId = (await (await startRun(dossier.id)).json()).data
+      .id as string;
+    const runningId = (
+      await (await startRun(dossier.id, { runKind: "people_scan" })).json()
+    ).data.id as string;
+    const runRepo = await import(
+      "@server/repositories/investigatorRunRepository"
+    );
+    await runRepo.updateStatus(runningId, "running");
+
+    // Simulate a restart: the in-memory queue is lost, the run rows remain.
+    const { __resetJobQueueForTests } = await import(
+      "@server/infra/job-queue-registry"
+    );
+    __resetJobQueueForTests();
+    const { failInterruptedRuns } = await import(
+      "@server/services/investigator/runService"
+    );
+    expect(await failInterruptedRuns()).toBe(2);
+
+    for (const runId of [queuedId, runningId]) {
+      const run = (
+        await (await fetch(dossiersUrl(`/${dossier.id}/runs/${runId}`))).json()
+      ).data;
+      expect(run.status).toBe("failed");
+      expect(run.errorCode).toBe("interrupted");
+      expect(run.completedAt).toEqual(expect.any(Number));
+    }
+
+    const timeline = (
+      await (await fetch(dossiersUrl(`/${dossier.id}/timeline`))).json()
+    ).data as Array<{ eventType: string; payload: Record<string, unknown> }>;
+    expect(
+      timeline.filter(
+        (e) =>
+          e.eventType === "run_failed" && e.payload.reason === "interrupted",
+      ),
+    ).toHaveLength(2);
+
+    expect((await startRun(dossier.id)).status).toBe(201);
+    expect(
+      (await startRun(dossier.id, { runKind: "people_scan" })).status,
+    ).toBe(201);
+  });
 });

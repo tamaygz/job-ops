@@ -151,3 +151,28 @@ export async function updateStatus(
 
   return rows[0] ? mapRowToRun(rows[0]) : null;
 }
+
+/**
+ * Fails every queued/running run across all tenants. Used once at startup:
+ * the in-memory job queue does not survive a restart, so these runs can never finish.
+ */
+export async function failAllActive(
+  extra: Required<Pick<RunUpdateExtra, "completedAt">> & {
+    errorCode: string;
+    errorMessage: string;
+  },
+): Promise<InvestigatorResearchRun[]> {
+  const rows = await db
+    .update(investigatorResearchRuns)
+    .set({
+      status: "failed",
+      completedAt: extra.completedAt,
+      errorCode: extra.errorCode,
+      errorMessage: extra.errorMessage,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(inArray(investigatorResearchRuns.status, ["queued", "running"]))
+    .returning();
+
+  return rows.map(mapRowToRun);
+}

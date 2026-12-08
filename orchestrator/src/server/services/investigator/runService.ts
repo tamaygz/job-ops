@@ -1,5 +1,6 @@
 import { conflict, notFound } from "@infra/errors";
 import { logger } from "@infra/logger";
+import { runWithRequestContext } from "@infra/request-context";
 import { getJobQueue } from "@server/infra/job-queue-registry";
 import * as dossierRepo from "@server/repositories/investigatorDossierRepository";
 import * as runRepo from "@server/repositories/investigatorRunRepository";
@@ -126,4 +127,39 @@ export async function cancelRun(
 
   log.info("Research run cancelled", { dossierId, runId });
   return updated;
+}
+
+/** Called at startup, before the server accepts requests. */
+export async function failInterruptedRuns(): Promise<number> {
+  const runs = await runRepo.failAllActive({
+    completedAt: nowSeconds(),
+    errorCode: "interrupted",
+    errorMessage: "Interrupted by a server restart. Start the run again.",
+  });
+
+  for (const run of runs) {
+    try {
+      await runWithRequestContext({ tenantId: run.tenantId }, () =>
+        writeEvent(
+          run.dossierId,
+          "run_failed",
+          { runKind: run.runKind, runId: run.id, reason: "interrupted" },
+          { runId: run.id, occurredAt: run.completedAt ?? nowSeconds() },
+        ),
+      );
+    } catch (error) {
+      log.warn("Failed to record interrupted run on timeline", {
+        runId: run.id,
+        dossierId: run.dossierId,
+        error,
+      });
+    }
+  }
+
+  if (runs.length > 0) {
+    log.info("Marked interrupted research runs as failed", {
+      count: runs.length,
+    });
+  }
+  return runs.length;
 }
