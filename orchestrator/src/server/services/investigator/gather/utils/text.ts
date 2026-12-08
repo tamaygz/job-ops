@@ -153,17 +153,21 @@ export function inferPersonType(title: string): PersonType {
 }
 
 const CURRENCY = String.raw`[$€£]|\b(?:USD|EUR|GBP)`;
-// Thousands-grouped ("45.000", "50,000", "60 000") or plain/decimal ("60", "45,5").
-const AMOUNT = String.raw`\d{1,3}(?:[., ]\d{3})+(?!\d)|\d+(?:[.,]\d{1,2})?`;
+// Thousands-grouped with optional decimals ("45.000", "3.500,00", "50,000.00",
+// "60 000") or plain/decimal ("60", "45,5").
+const AMOUNT = String.raw`\d{1,3}(?:[., ]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d{1,2})?`;
+// Funding and valuations ("$1.5M", "€2 billion"), never salaries; the digit
+// guard stops backtracking to a shorter amount ("$1" out of "$1.5M").
+const NOT_SALARY_SUFFIX = String.raw`(?![.,]?\d| ?(?:M|mn|million|billion|bn|B)\b)`;
 // Currency may sit before or after the number; a trailing currency is not
 // taken when it is really the prefix of the next number.
 const MONEY_REGEX = new RegExp(
-  String.raw`(?:(${CURRENCY}) ?)?(${AMOUNT})(?: ?([kK])\b)?(?: ?(${CURRENCY})(?! ?\d))?`,
+  String.raw`(?:(${CURRENCY}) ?)?(${AMOUNT})${NOT_SALARY_SUFFIX}(?: ?([kK])\b)?(?: ?(${CURRENCY})(?! ?\d))?`,
   "g",
 );
 const RANGE_GAP_REGEX = /^ ?(?:-|–|—|to|bis|a) ?$/;
 const PERIOD_TAIL_REGEX =
-  /^[ /]*(?:(?:brutto|bruto|gross)[ /]*)?(?:(?:per|a|an|al|por|pro|im)\s)?\p{L}+/iu;
+  /^[ /]*(?:(?:brutto|bruto|gross)[ /]*)?(?:(?:per|a|an|al|por|pro|im)\s)?(?:p\.a\.|\p{L}+)/iu;
 
 type MoneyToken = {
   start: number;
@@ -199,21 +203,23 @@ export function extractSalaryRanges(text: string): SalaryRange[] {
 
     if (
       second &&
-      RANGE_GAP_REGEX.test(normalized.slice(first.end, second.start))
+      RANGE_GAP_REGEX.test(normalized.slice(first.end, second.start)) &&
+      // "$100k - €90k" are two figures, not one range.
+      !(first.currency && second.currency && first.currency !== second.currency)
     ) {
       const currency = first.currency ?? second.currency;
-      const max = second.hasK ? second.value * 1000 : second.value;
+      const max = withK(second.value, second.hasK);
       // "60 - 80k": the k on the upper bound applies to a bare lower bound.
-      const min =
-        first.hasK || (second.hasK && first.value < 1000)
-          ? first.value * 1000
-          : first.value;
+      const min = withK(
+        first.value,
+        first.hasK || (second.hasK && first.value < 1000),
+      );
       // A currency is required, and a lopsided pair ("2024 - €50k") is not a range.
       if (currency && min <= max && max <= min * 10) {
         ranges.push({
           currency,
-          minAmount: Math.round(min),
-          maxAmount: Math.round(max),
+          minAmount: min,
+          maxAmount: max,
           payInterval: periodAfter(second.end),
         });
         i += 1;
@@ -223,22 +229,34 @@ export function extractSalaryRanges(text: string): SalaryRange[] {
 
     // Bare numbers (years, counts) are never salaries without a currency.
     if (!first.currency) continue;
-    const amount = Math.round(first.hasK ? first.value * 1000 : first.value);
+    const amount = withK(first.value, first.hasK);
+    const payInterval = periodAfter(first.end);
+    // A lone single-digit amount with no period ("$5 gift card") is a price.
+    if (amount < 10 && !payInterval) continue;
     ranges.push({
       currency: first.currency,
       minAmount: amount,
       maxAmount: amount,
-      payInterval: periodAfter(first.end),
+      payInterval,
     });
   }
 
   return ranges;
 }
 
+// Rounds only after "k" scaling, so "$45.50 per hour" keeps its cents.
+function withK(value: number, hasK: boolean): number {
+  return hasK ? Math.round(value * 1000) : value;
+}
+
 function parseMoney(rawNumber: string): number | null {
-  // Grouped digits are thousands ("45.000" = 45000); otherwise "," is a decimal mark.
-  const normalized = /^\d{1,3}(?:[., ]\d{3})+$/.test(rawNumber)
-    ? rawNumber.replace(/\D/g, "")
+  // Grouped digits are thousands ("45.000" = 45000) and a 1-2 digit tail after
+  // them is the decimal part ("3.500,00"); otherwise "," is a decimal mark.
+  const grouped = rawNumber.match(
+    /^(\d{1,3}(?:[., ]\d{3})+)(?:[.,](\d{1,2}))?$/,
+  );
+  const normalized = grouped
+    ? `${grouped[1].replace(/\D/g, "")}.${grouped[2] ?? "0"}`
     : rawNumber.replace(",", ".");
   const value = Number.parseFloat(normalized);
   return Number.isFinite(value) ? value : null;
@@ -256,9 +274,14 @@ function normalizeCurrency(raw?: string | null): string | null {
 
 export function inferPayInterval(text: string): PayInterval | null {
   const lower = text.toLowerCase();
-  if (/hour|\bhora\b|stunde/.test(lower)) return "hourly";
-  if (/month|\bmes\b|monat/.test(lower)) return "monthly";
-  if (/year|annu|\banual\b|\baño\b|\bjahr|jährlich/.test(lower)) {
+  // Whole words only: "40 Stunden/Woche" and "6 Monate Probezeit" are not pay periods.
+  if (/\bhour(?:ly)?\b|\/ ?hr\b|\bhora\b|\bstunde\b|stündlich/.test(lower)) {
+    return "hourly";
+  }
+  if (/\bmonth(?:ly)?\b|\bmes\b|\bmonat\b|monatlich/.test(lower)) {
+    return "monthly";
+  }
+  if (/year|annu|\banual\b|\baño\b|\bjahr|jährlich|\bp\.a\./.test(lower)) {
     return "annual";
   }
   return null;

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { extractPeopleCandidates, extractSalaryRanges } from "./text";
+import {
+  extractPeopleCandidates,
+  extractSalaryRanges,
+  inferPayInterval,
+} from "./text";
 
 describe("extractSalaryRanges", () => {
   it("does not duplicate single-amount matches inside range matches", () => {
@@ -41,6 +45,17 @@ describe("extractSalaryRanges", () => {
     ["45.000 a 55.000 € brutto al año", 45000, 55000, "EUR", "annual"],
     ["50.000 bis 60.000 EUR pro Jahr", 50000, 60000, "EUR", "annual"],
     ["USD 30 to 40 per hour", 30, 40, "USD", "hourly"],
+    ["3.500,00 € brutto/Monat", 3500, 3500, "EUR", "monthly"],
+    ["4.166,67 € monatlich", 4166.67, 4166.67, "EUR", "monthly"],
+    ["1.234,56 €", 1234.56, 1234.56, "EUR", null],
+    ["€ 55.000,00 - 65.000,00 brutto/Jahr", 55000, 65000, "EUR", "annual"],
+    ["$95,000.00 - $120,000.00 per year", 95000, 120000, "USD", "annual"],
+    ["$95,000.00 per year", 95000, 95000, "USD", "annual"],
+    ["$45.50 per hour", 45.5, 45.5, "USD", "hourly"],
+    ["$30/hr", 30, 30, "USD", "hourly"],
+    ["€30 pro Stunde", 30, 30, "EUR", "hourly"],
+    ["$5,000 per month", 5000, 5000, "USD", "monthly"],
+    ["60.000 € p.a.", 60000, 60000, "EUR", "annual"],
   ])("parses %j", (text, minAmount, maxAmount, currency, payInterval) => {
     expect(extractSalaryRanges(text)).toEqual([
       { minAmount, maxAmount, currency, payInterval },
@@ -59,6 +74,45 @@ describe("extractSalaryRanges", () => {
         payInterval: null,
       },
     ]);
+  });
+
+  it.each([
+    "We raised $1.5M in seed funding",
+    "Backed by €2 billion in assets and $150M ARR",
+    "Get a $5 gift card for referrals",
+  ])("does not read funding or prices as salary in %j", (text) => {
+    expect(extractSalaryRanges(text)).toEqual([]);
+  });
+
+  it("does not pair amounts in different currencies", () => {
+    expect(extractSalaryRanges("$90k - €100k")).toEqual([
+      {
+        minAmount: 90000,
+        maxAmount: 90000,
+        currency: "USD",
+        payInterval: null,
+      },
+      {
+        minAmount: 100000,
+        maxAmount: 100000,
+        currency: "EUR",
+        payInterval: null,
+      },
+    ]);
+  });
+});
+
+describe("inferPayInterval", () => {
+  it.each([
+    ["40 Stunden/Woche", null],
+    ["6 Monate Probezeit", null],
+    ["40 hours per week", null],
+    ["pro Stunde", "hourly"],
+    ["$30/hr", "hourly"],
+    ["monatlich", "monthly"],
+    ["per month", "monthly"],
+  ])("reads %j as %j", (text, interval) => {
+    expect(inferPayInterval(text)).toBe(interval);
   });
 });
 
