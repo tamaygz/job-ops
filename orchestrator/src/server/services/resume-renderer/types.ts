@@ -15,6 +15,8 @@ export interface LatexResumeEntry {
   subtitle?: string | null;
   secondaryTitle?: string | null;
   secondarySubtitle?: string | null;
+  position?: string | null;
+  location?: string | null;
   date?: string | null;
   bullets: string[];
   url?: string | null;

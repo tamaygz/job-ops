@@ -393,7 +393,125 @@ describe("normalizeResumeJsonToLatexDocument", () => {
       "<strong>Bold statement</strong> and <em>italic explanation</em>. Also ignored tag .",
     );
     expect(document.experience[0]?.bullets).toEqual([
-      "Worked with <b>bold text</b> and <i>italic text</i>. Strip this div",
+      "Worked with <b>bold text</b> and <i>italic text</i>.\nStrip this div",
     ]);
+  });
+
+  it("keeps block-level boundaries in the summary as newlines", () => {
+    const document = normalizeResumeJsonToLatexDocument({
+      basics: { name: "Jane Doe" },
+      summary: {
+        hidden: false,
+        content: "<p>A</p><ul><li>B</li></ul><h2>C</h2><div>D<br>E</div>",
+      },
+    });
+
+    expect(document.summary).toBe("A\nB\nC\nD\nE");
+  });
+
+  it("emits one experience entry per RxResume v5 role", () => {
+    const item = {
+      id: "exp-1",
+      company: "Haufe",
+      position: "Engineer",
+      location: "Barcelona",
+      period: "2019 - 2024",
+      website: { url: "https://haufe.example", label: "" },
+      roles: [
+        {
+          id: "r1",
+          position: "Head of Engineering",
+          period: "2022 - 2024",
+          description: "<ul><li>Led team</li></ul>",
+        },
+        {
+          id: "r2",
+          position: "",
+          period: "2019 - 2022",
+          description: "<p>Built</p>",
+        },
+      ],
+    };
+    const build = (description: string) =>
+      normalizeResumeJsonToLatexDocument({
+        basics: { name: "Jane Doe" },
+        sections: {
+          experience: { hidden: false, items: [{ ...item, description }] },
+        },
+      }).experience;
+
+    expect(build("")).toEqual([
+      {
+        title: "Haufe",
+        subtitle: "Head of Engineering / Barcelona",
+        position: "Head of Engineering",
+        location: "Barcelona",
+        date: "2022 - 2024",
+        bullets: ["Led team"],
+        url: "https://haufe.example",
+      },
+      {
+        title: "Haufe",
+        subtitle: "Engineer / Barcelona",
+        position: "Engineer",
+        location: "Barcelona",
+        date: "2019 - 2022",
+        bullets: ["Built"],
+        url: "https://haufe.example",
+      },
+    ]);
+
+    const withParent = build("<p>Overview</p>");
+    expect(withParent.map((entry) => entry.date)).toEqual([
+      "2019 - 2024",
+      "2022 - 2024",
+      "2019 - 2022",
+    ]);
+    expect(withParent[0]?.bullets).toEqual(["Overview"]);
+  });
+
+  it("exposes position and location on education entries", () => {
+    const document = normalizeResumeJsonToLatexDocument({
+      basics: { name: "Jane Doe" },
+      sections: {
+        education: {
+          hidden: false,
+          items: [
+            {
+              id: "e1",
+              school: "UPC",
+              degree: "Research Project",
+              area: "IT Management & Consulting",
+              location: "Barcelona",
+            },
+            { id: "e2", school: "Kiel" },
+          ],
+        },
+      },
+    });
+
+    expect(document.education[0]).toMatchObject({
+      position: "Research Project, IT Management & Consulting",
+      location: "Barcelona",
+    });
+    expect(document.education[1]?.position).toBeNull();
+  });
+
+  it("keeps the volunteer location out of the position", () => {
+    const document = normalizeResumeJsonToLatexDocument({
+      basics: { name: "Jane Doe" },
+      sections: {
+        volunteer: {
+          hidden: false,
+          items: [{ id: "v1", organization: "Red Cross", location: "Madrid" }],
+        },
+      },
+    });
+
+    expect(document.volunteer[0]).toMatchObject({
+      subtitle: "Madrid",
+      position: null,
+      location: "Madrid",
+    });
   });
 });
