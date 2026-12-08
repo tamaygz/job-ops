@@ -12,6 +12,10 @@ vi.mock("@server/repositories/investigatorSourceRepository", () => ({
   findByDossier: vi.fn(),
 }));
 
+vi.mock("@server/repositories/investigatorPeopleRepository", () => ({
+  findByDossier: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@server/repositories/investigatorSummaryRepository", () => ({
   findLatest: vi.fn(),
   create: vi.fn(),
@@ -27,6 +31,7 @@ vi.mock("@server/services/modelSelection", () => ({
 }));
 
 import * as dossierRepo from "@server/repositories/investigatorDossierRepository";
+import * as peopleRepo from "@server/repositories/investigatorPeopleRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
 import * as summaryRepo from "@server/repositories/investigatorSummaryRepository";
 import * as settingsRepo from "@server/repositories/settings";
@@ -38,7 +43,11 @@ import {
   createConfiguredLlmService,
   resolveLlmModel,
 } from "@server/services/modelSelection";
-import type { InvestigatorSource, InvestigatorSummary } from "@shared/types";
+import type {
+  InvestigatorPerson,
+  InvestigatorSource,
+  InvestigatorSummary,
+} from "@shared/types";
 import * as timelineService from "./timelineService";
 
 describe("investigator summaryService", () => {
@@ -307,5 +316,40 @@ describe("investigator summaryService", () => {
       status: 422,
     });
     expect(summaryRepo.create).not.toHaveBeenCalled();
+  });
+
+  it("lists the dossier's people in the people brief prompt", async () => {
+    vi.mocked(settingsRepo.getSetting).mockResolvedValue(null);
+    vi.mocked(dossierRepo.findById).mockResolvedValue({
+      id: "dossier-1",
+      companyName: "Acme",
+      companyUrl: null,
+    } as never);
+    vi.mocked(sourceRepo.findByDossier).mockResolvedValue([
+      { title: "S", capturedExcerpt: "x", reviewState: "verified" },
+    ] as InvestigatorSource[]);
+    vi.mocked(peopleRepo.findByDossier).mockResolvedValue([
+      { fullName: "Jane Doe", title: "CTO", personType: "hiring_manager" },
+    ] as InvestigatorPerson[]);
+    vi.mocked(summaryRepo.create).mockResolvedValue({
+      id: "summary-1",
+    } as InvestigatorSummary);
+    vi.mocked(resolveLlmModel).mockResolvedValue("test-model");
+    const callJson = vi.fn().mockResolvedValue({
+      success: true,
+      data: { summary: "Body", facts: [], hypotheses: [] },
+    });
+    vi.mocked(createConfiguredLlmService).mockResolvedValue({
+      callJson,
+    } as unknown as Awaited<ReturnType<typeof createConfiguredLlmService>>);
+
+    await regenerateSummary("dossier-1", "people_brief");
+
+    const [[input]] = callJson.mock.calls as Array<
+      [{ messages: Array<{ role: string; content: string }> }]
+    >;
+    expect(input.messages[1]?.content).toContain(
+      "## People\n- Jane Doe, CTO (hiring manager)",
+    );
   });
 });

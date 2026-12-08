@@ -4,6 +4,10 @@ vi.mock("@server/repositories/investigatorSourceRepository", () => ({
   findByDossier: vi.fn(),
 }));
 
+vi.mock("@server/repositories/investigatorPeopleRepository", () => ({
+  findByDossier: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@server/repositories/investigatorSummaryRepository", () => ({
   findLatest: vi.fn(),
   create: vi.fn(),

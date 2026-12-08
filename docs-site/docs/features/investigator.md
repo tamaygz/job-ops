@@ -211,7 +211,7 @@ Extracts salary data from existing sources. No external network calls. Uses:
 
 ### Summary phase (LLM call)
 
-Generates AI summaries from accepted sources. Sends source excerpts to your configured LLM provider. No web search or scraping. Summary types depend on run kind:
+Generates AI summaries from accepted sources. Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of each person in the dossier; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
 
 - Company Brief → `company_brief`, `interview_angles`
 - People Scan → `people_brief`

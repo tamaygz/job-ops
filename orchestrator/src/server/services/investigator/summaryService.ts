@@ -2,6 +2,7 @@ import { notFound, unprocessableEntity, upstreamError } from "@infra/errors";
 import { logger } from "@infra/logger";
 import { sanitizeError, sanitizeUnknown } from "@infra/sanitize";
 import * as dossierRepo from "@server/repositories/investigatorDossierRepository";
+import * as peopleRepo from "@server/repositories/investigatorPeopleRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
 import * as summaryRepo from "@server/repositories/investigatorSummaryRepository";
 import * as settingsRepo from "@server/repositories/settings";
@@ -16,6 +17,7 @@ import {
   settingsRegistry,
 } from "@shared/settings-registry";
 import type {
+  InvestigatorPerson,
   InvestigatorSource,
   InvestigatorSummary,
   SummaryReviewState,
@@ -106,7 +108,11 @@ export function buildSummaryPrompt(
     "excerptMaxChars" | "sourceLimit"
   > = DEFAULT_SUMMARY_SETTINGS,
   researchQuestion?: string | null,
-  context?: { industry?: string | null; notes?: string | null },
+  context?: {
+    industry?: string | null;
+    notes?: string | null;
+    people?: InvestigatorPerson[];
+  },
 ): string {
   const typeName = summaryType.replace(/_/g, " ");
   const { sourceLimit, excerptMaxChars } = options;
@@ -124,8 +130,18 @@ export function buildSummaryPrompt(
         `[${i + 1}] (${s.reviewState}) ${s.title}: ${s.capturedExcerpt.slice(0, excerptMaxChars)}`,
     )
     .join("\n\n");
+  const peopleSection = context?.people
+    ? `\n\n## People\n${
+        context.people
+          .map(
+            (p) =>
+              `- ${p.fullName}${p.title ? `, ${p.title}` : ""} (${p.personType.replace(/_/g, " ")})`,
+          )
+          .join("\n") || "No people recorded."
+      }`
+    : "";
 
-  return `${header}\n\n${companyContext}${questionSection}\n\n## Sources\n${excerpts || "No sources available."}`;
+  return `${header}\n\n${companyContext}${questionSection}${peopleSection}\n\n## Sources\n${excerpts || "No sources available."}`;
 }
 
 function isReviewed(source: InvestigatorSource): boolean {
@@ -161,6 +177,11 @@ export async function regenerateSummary(
     );
   }
   const summarySettings = await loadInvestigatorSummarySettings();
+  // Company briefs don't need names; keep person data out of that prompt.
+  const people =
+    summaryType === "company_brief"
+      ? undefined
+      : await peopleRepo.findByDossier(dossierId);
 
   const existing = await summaryRepo.findLatest(dossierId, summaryType);
   const version = (existing?.version ?? 0) + 1;
@@ -172,7 +193,7 @@ export async function regenerateSummary(
     summaryType,
     summarySettings,
     researchQuestion,
-    { industry, notes },
+    { industry, notes, people },
   );
 
   // No row on failure, so the previous summary stays the latest.
