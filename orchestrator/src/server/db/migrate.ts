@@ -5,7 +5,11 @@
 import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type SettingScope, settingsRegistry } from "@shared/settings-registry";
+import {
+  DEFAULT_INVESTIGATOR_PEOPLE_PROVIDERS,
+  type SettingScope,
+  settingsRegistry,
+} from "@shared/settings-registry";
 import Database from "better-sqlite3";
 import { getDataDir } from "../config/dataDir";
 
@@ -2111,6 +2115,39 @@ function migrateLegacyInvestigatorWebSearchSource(): void {
   })();
 }
 
+// The people default used to be regex-only. Owners who kept that default get
+// the AI-first default once; any other choice is left alone.
+function migrateInvestigatorPeopleProvidersV2(): void {
+  const marker = "investigator-people-providers-v2";
+  if (
+    sqlite.prepare("SELECT 1 FROM app_data_migrations WHERE id = ?").get(marker)
+  ) {
+    return;
+  }
+
+  sqlite.transaction(() => {
+    const rows = sqlite
+      .prepare(`SELECT rowid, value FROM settings
+        WHERE key = 'investigatorPeopleProviders'`)
+      .all() as Array<{ rowid: number; value: string }>;
+    const update = sqlite.prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE rowid = ?",
+    );
+    for (const row of rows) {
+      const providers =
+        settingsRegistry.investigatorPeopleProviders.parse(row.value) ?? [];
+      if (providers.length !== 1 || providers[0] !== "source_text") continue;
+      update.run(
+        JSON.stringify(DEFAULT_INVESTIGATOR_PEOPLE_PROVIDERS),
+        row.rowid,
+      );
+    }
+    sqlite
+      .prepare("INSERT INTO app_data_migrations(id) VALUES (?)")
+      .run(marker);
+  })();
+}
+
 function ensureTracerLinksUniqueIndex(): void {
   if (!tableExists("tracer_links")) return;
 
@@ -2464,6 +2501,7 @@ seedLegacyOnboardingMigration();
 migrateSettingsOwnership();
 // Must run after migrateSettingsOwnership so rows are matched by final owner.
 migrateLegacyInvestigatorWebSearchSource();
+migrateInvestigatorPeopleProvidersV2();
 ensureTracerLinksUniqueIndex();
 sqlite.exec("DROP INDEX IF EXISTS idx_settings_tenant_key_unique");
 sqlite.exec("DROP INDEX IF EXISTS idx_settings_tenant_user_key_unique");

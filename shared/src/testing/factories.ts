@@ -330,8 +330,8 @@ export const createAppSettings = (
     override: null,
   },
   investigatorPeopleProviders: {
-    value: ["source_text"],
-    default: ["source_text"],
+    value: ["web_search_people", "ai_extract", "source_text"],
+    default: ["web_search_people", "ai_extract", "source_text"],
     override: null,
   },
   investigatorSalaryProviders: {

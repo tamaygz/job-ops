@@ -1021,4 +1021,64 @@ describe.sequential("database migrations", () => {
       { env: { ...process.env, DATA_DIR: tempDir }, stdio: "pipe" },
     );
   });
+
+  it("moves the regex-only people default to the AI-first default once", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "job-ops-people-providers-"));
+    const script = `
+      import { join } from "node:path";
+      import { pathToFileURL } from "node:url";
+      import Database from "better-sqlite3";
+
+      const migrationUrl = pathToFileURL(join(process.cwd(), "src/server/db/migrate.ts")).href;
+      await import(\`\${migrationUrl}?run=old\`);
+      const dbPath = join(process.env.DATA_DIR, "jobs.db");
+      const oldDb = new Database(dbPath);
+      oldDb.exec(\`
+        INSERT INTO users(id, username, password_hash, password_salt) VALUES
+          ('user-a', 'a', 'hash', 'salt'),
+          ('user-b', 'b', 'hash', 'salt');
+        INSERT INTO settings(tenant_id, user_id, key, value) VALUES
+          ('tenant_default', 'user-a', 'investigatorPeopleProviders', '["source_text"]'),
+          ('tenant_default', 'user-b', 'investigatorPeopleProviders', '["source_text","ai_extract"]');
+        DELETE FROM app_data_migrations WHERE id = 'investigator-people-providers-v2';
+      \`);
+      oldDb.close();
+
+      await import(\`\${migrationUrl}?run=upgrade\`);
+      const db = new Database(dbPath);
+      const read = () => JSON.stringify(Object.fromEntries(
+        db.prepare(
+          "SELECT user_id, value FROM settings WHERE key = 'investigatorPeopleProviders'",
+        ).all().map((row) => [row.user_id, JSON.parse(row.value)]),
+      ));
+      const expected = JSON.stringify({
+        "user-a": ["web_search_people", "ai_extract", "source_text"],
+        "user-b": ["source_text", "ai_extract"],
+      });
+      if (read() !== expected) {
+        throw new Error("Unexpected people providers: " + read());
+      }
+
+      // One-time: a user who later picks regex-only keeps that choice.
+      db.prepare(
+        "UPDATE settings SET value = '[\\"source_text\\"]' WHERE user_id = 'user-a' AND key = 'investigatorPeopleProviders'",
+      ).run();
+      db.close();
+      await import(\`\${migrationUrl}?run=repeat\`);
+      const again = new Database(dbPath, { readonly: true });
+      const value = again.prepare(
+        "SELECT value FROM settings WHERE user_id = 'user-a' AND key = 'investigatorPeopleProviders'",
+      ).get().value;
+      again.close();
+      if (value !== '["source_text"]') {
+        throw new Error("Migration re-ran: " + value);
+      }
+    `;
+
+    execFileSync(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script],
+      { env: { ...process.env, DATA_DIR: tempDir }, stdio: "pipe" },
+    );
+  });
 });
