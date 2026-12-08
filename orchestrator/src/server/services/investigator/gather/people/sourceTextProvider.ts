@@ -1,7 +1,7 @@
 import * as peopleRepo from "@server/repositories/investigatorPeopleRepository";
 import * as sourceRepo from "@server/repositories/investigatorSourceRepository";
 import * as peopleService from "@server/services/investigator/peopleService";
-import type { ConfidenceLabel } from "@shared/types";
+import type { ConfidenceLabel, InvestigatorSource } from "@shared/types";
 import { isAcceptedSource } from "../../sourceConfidence";
 import type { InvestigatorProvider } from "../types";
 import {
@@ -18,6 +18,13 @@ export function confidenceFromReviewState(
   if (reviewState === "verified") return "high";
   if (reviewState === "low_confidence") return "low";
   return "medium";
+}
+
+/** A person inherits the confidence of the source that names them. */
+export function personConfidence(source: InvestigatorSource): ConfidenceLabel {
+  return source.reviewedBy === "user"
+    ? confidenceFromReviewState(source.reviewState)
+    : (source.confidence ?? confidenceFromReviewState(source.reviewState));
 }
 
 export const sourceTextPeopleProvider: InvestigatorProvider = {
@@ -62,11 +69,7 @@ export const sourceTextPeopleProvider: InvestigatorProvider = {
           profileUrl: null,
           roleContext: null,
           notes: null,
-          confidenceLabel:
-            source.reviewedBy === "user"
-              ? confidenceFromReviewState(source.reviewState)
-              : (source.confidence ??
-                confidenceFromReviewState(source.reviewState)),
+          confidenceLabel: personConfidence(source),
           sourceIds: [source.id],
         });
 

@@ -36,7 +36,7 @@ const source = (id: string, excerpt: string, extra: object = {}) => ({
   title: `Source ${id}`,
   url: `https://acme.com/${id}`,
   sourceType: "other_web_page",
-  reviewState: "unreviewed",
+  reviewState: "verified",
   capturedExcerpt: excerpt,
   ...extra,
 });
@@ -93,6 +93,41 @@ describe("aiExtractPeopleProvider", () => {
     expect(result).toMatchObject({ status: "success", createdCount: 1 });
     const prompt = mocks.callJson.mock.calls[0][0].messages[1].content;
     expect(prompt).not.toContain("Ghost Person");
+  });
+
+  it("drops invented roles, fake quotes, first-name-only and partial-word names", async () => {
+    mocks.findSources.mockResolvedValue([
+      source(
+        "s1",
+        "Meet Joanna Leeds, Head of People. Our designer Marta joined in May.",
+      ),
+      source("s2", "Unreviewed page about Unrelated Stranger, CEO", {
+        reviewState: "unreviewed",
+      }),
+    ]);
+    respond([
+      {
+        fullName: "Joanna Leeds",
+        title: "Chief People Officer",
+        personType: "executive",
+        sourceIndex: 1,
+        evidence: "Joanna Leeds leads HR globally",
+      },
+      person("Anna Lee", 1),
+      person("Marta", 1, "designer"),
+    ]);
+
+    const result = await aiExtractPeopleProvider.run(context);
+
+    expect(mocks.createPerson).toHaveBeenCalledTimes(1);
+    expect(mocks.createPerson.mock.calls[0][1]).toMatchObject({
+      fullName: "Joanna Leeds",
+      title: null, // "Chief ... Officer" isn't in the source
+      notes: null, // the "quote" isn't in the source
+    });
+    expect(result).toMatchObject({ createdCount: 1 });
+    const prompt = mocks.callJson.mock.calls[0][0].messages[1].content;
+    expect(prompt).not.toContain("Unrelated Stranger");
   });
 
   it("caps saved people at 25 per run", async () => {

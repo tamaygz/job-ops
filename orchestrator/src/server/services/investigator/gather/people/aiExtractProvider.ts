@@ -10,9 +10,10 @@ import {
 } from "@server/services/modelSelection";
 import type { InvestigatorSource } from "@shared/types";
 import { PersonType } from "@shared/types";
+import { isAcceptedSource } from "../../sourceConfidence";
 import type { InvestigatorProvider } from "../types";
 import { normalizeWhitespace } from "../utils/text";
-import { confidenceFromReviewState } from "./sourceTextProvider";
+import { personConfidence } from "./sourceTextProvider";
 
 const log = logger.child({ service: "investigatorAiPeople" });
 
@@ -73,15 +74,37 @@ type Entry = { index: number; source: InvestigatorSource; text: string };
 function systemPrompt(companyName: string): string {
   return (
     `Extract real individual people affiliated with ${companyName} who are explicitly named in the numbered sources, with their role there. ` +
-    "Use only names written in the sources; never invent or complete names. " +
+    "Use only names written in the sources; never invent, complete or translate names, and skip people named by first name only. " +
     `Skip people clearly not at ${companyName} (customers, investors' staff, authors of unrelated articles). ` +
-    "Set sourceIndex to the number of the source that names the person, title to their role (empty string if unknown), " +
-    "and evidence to a short quote from that source."
+    "Set sourceIndex to the number of the source that names the person, title to their role copied as written in that source " +
+    "(empty string if the source doesn't state it; never guess a role), and evidence to a short quote copied word for word from that source. " +
+    "Do not use prior knowledge about the company or its people."
   );
 }
 
 const normalizeName = (value: string) =>
   value.replace(/\s+/g, " ").trim().toLowerCase();
+
+const words = (value: string) =>
+  value
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/** Whole-word match, so "Anna Lee" doesn't match inside "Joanna Leeds". */
+function containsPhrase(haystack: string, phrase: string): boolean {
+  const h = ` ${words(haystack).join(" ")} `;
+  return h.includes(` ${words(phrase).join(" ")} `);
+}
+
+const TITLE_FILLER = new Set(["of", "and", "the", "for", "at", "in", "&"]);
+
+/** Keep the role only if the source states every meaningful word of it. */
+export function groundedTitle(title: string, sourceText: string): string {
+  const known = new Set(words(sourceText));
+  const ok = words(title).every((w) => TITLE_FILLER.has(w) || known.has(w));
+  return ok ? title : "";
+}
 
 // Priority sources first, each truncated to fit, packed into at most
 // MAX_CALLS chunks of MAX_CHUNK_CHARS; anything beyond is not sent.
@@ -119,8 +142,9 @@ export const aiExtractPeopleProvider: InvestigatorProvider = {
   displayName: "AI people extraction",
   phase: "people",
   async run(context) {
+    // Only sources accepted as being about this company; others may name strangers.
     const sources = (await sourceRepo.findByDossier(context.dossierId)).filter(
-      (s) => s.reviewState !== "rejected" && s.capturedExcerpt.trim(),
+      (s) => isAcceptedSource(s) && s.capturedExcerpt.trim(),
     );
     if (sources.length === 0) {
       return { status: "skipped", message: "No sources to parse" };
@@ -203,20 +227,29 @@ export const aiExtractPeopleProvider: InvestigatorProvider = {
             ? person.fullName.replace(/\s+/g, " ").trim().slice(0, 200)
             : "";
         const name = normalizeName(fullName);
-        // Grounding: the name must appear in the excerpt the model cited.
-        if (!entry || !name || !normalizeName(entry.text).includes(name)) {
+        // Grounding: a full name (first + last) written in the excerpt the model cited.
+        if (
+          !entry ||
+          words(name).length < 2 ||
+          !containsPhrase(entry.text, name)
+        ) {
           dropped += 1;
           continue;
         }
         const title =
           typeof person.title === "string"
-            ? person.title.trim().slice(0, 200)
+            ? groundedTitle(person.title.trim().slice(0, 200), entry.text)
             : "";
         const key = `${name}|${title.toLowerCase()}`;
         if (keys.has(key) || (!title && names.has(name))) continue;
 
-        const evidence =
+        // Store the quote only if it really is one.
+        const rawEvidence =
           typeof person.evidence === "string" ? person.evidence.trim() : "";
+        const evidence =
+          rawEvidence && containsPhrase(entry.text, rawEvidence)
+            ? rawEvidence
+            : "";
         await peopleService.createPerson(context.dossierId, {
           runId: context.runId,
           fullName,
@@ -227,7 +260,7 @@ export const aiExtractPeopleProvider: InvestigatorProvider = {
           profileUrl: null,
           roleContext: null,
           notes: evidence ? `Evidence: ${evidence.slice(0, 500)}` : null,
-          confidenceLabel: confidenceFromReviewState(entry.source.reviewState),
+          confidenceLabel: personConfidence(entry.source),
           sourceIds: [entry.source.id],
         });
         keys.add(key);
