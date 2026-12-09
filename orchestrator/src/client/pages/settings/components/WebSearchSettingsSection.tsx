@@ -61,17 +61,23 @@ type WebSearchSettingsSectionProps = {
   isLoading: boolean;
   isSaving: boolean;
   layoutMode?: "accordion" | "panel";
+  /** Keys this user may edit; endpoints the server calls are admin-only. */
+  editableKeys?: string[];
 };
+
+const ADMIN_ONLY_HELPER = "Set by a system admin.";
 
 export const WebSearchSettingsSection: React.FC<
   WebSearchSettingsSectionProps
-> = ({ values, isLoading, isSaving, layoutMode }) => {
+> = ({ values, isLoading, isSaving, layoutMode, editableKeys }) => {
   const { control, setValue } = useFormContext<UpdateSettingsInput>();
   const selectedProviders = normalizeProviderList(
     useWatch({ control, name: "webSearchProviders" }) ??
       values.providers.effective,
   );
   const disabled = isLoading || isSaving;
+  const locked = (key: keyof UpdateSettingsInput) =>
+    editableKeys !== undefined && !editableKeys.includes(key);
 
   return (
     <SettingsSectionFrame
@@ -220,9 +226,13 @@ export const WebSearchSettingsSection: React.FC<
                     value: field.value ?? values.bingEndpoint.default,
                     onChange: (event) => field.onChange(event.target.value),
                   }}
-                  disabled={disabled}
+                  disabled={disabled || locked("webSearchBingEndpoint")}
                   placeholder={values.bingEndpoint.default}
-                  helper="Default: https://api.bing.microsoft.com/v7.0/search"
+                  helper={
+                    locked("webSearchBingEndpoint")
+                      ? ADMIN_ONLY_HELPER
+                      : "Default: https://api.bing.microsoft.com/v7.0/search"
+                  }
                   current={`Effective: ${values.bingEndpoint.effective}`}
                 />
               )}
@@ -246,9 +256,13 @@ export const WebSearchSettingsSection: React.FC<
                     value: field.value ?? values.searxngBaseUrl.default,
                     onChange: (event) => field.onChange(event.target.value),
                   }}
-                  disabled={disabled}
+                  disabled={disabled || locked("webSearchSearxngBaseUrl")}
                   placeholder="https://searx.example.com"
-                  helper="Base URL for your SearXNG instance (no /search needed)."
+                  helper={
+                    locked("webSearchSearxngBaseUrl")
+                      ? ADMIN_ONLY_HELPER
+                      : "Base URL for your SearXNG instance (no /search needed)."
+                  }
                   current={`Effective: ${values.searxngBaseUrl.effective || "Not set"}`}
                 />
               )}
@@ -266,8 +280,12 @@ export const WebSearchSettingsSection: React.FC<
                     value: field.value ?? "",
                     onChange: (event) => field.onChange(event.target.value),
                   }}
-                  disabled={disabled}
-                  helper="Sent as X-API-Key header when configured."
+                  disabled={disabled || locked("webSearchSearxngApiKey")}
+                  helper={
+                    locked("webSearchSearxngApiKey")
+                      ? ADMIN_ONLY_HELPER
+                      : "Sent as X-API-Key header when configured."
+                  }
                   current={`Current: ${formatSecretHint(values.searxngApiKeyHint)}`}
                 />
               )}

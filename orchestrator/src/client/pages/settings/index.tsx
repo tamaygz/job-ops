@@ -1757,6 +1757,7 @@ export const SettingsPage: React.FC = () => {
           isLoading={isLoading}
           isSaving={isSaving}
           layoutMode="panel"
+          editableKeys={settings?.editableKeys}
         />
       );
       break;

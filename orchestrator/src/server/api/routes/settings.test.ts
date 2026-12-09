@@ -737,6 +737,38 @@ describe.sequential("Settings API routes", () => {
 
     expect(protectedSettingsRes.status).toBe(403);
     expect(protectedSettingsBody.error.code).toBe("FORBIDDEN");
+    expect(protectedSettingsBody.error.message).toContain("backupHour");
+
+    // The Settings page sends the whole form, admin-only fields included.
+    // Unchanged admin values must not block a user's own changes.
+    const adminSetRes = await fetch(`${baseUrl}/api/settings`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ backupHour: 5 }),
+    });
+    expect(adminSetRes.status).toBe(200);
+    const fullFormRes = await fetch(`${baseUrl}/api/settings`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${regularToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        pdfRenderer: "typst",
+        llmApiKey: "sk-regular-full-form",
+        backupEnabled: null,
+        backupHour: 5,
+        webSearchSearxngBaseUrl: null,
+      }),
+    });
+    const fullFormBody = await fullFormRes.json();
+    expect(fullFormRes.status).toBe(200);
+    expect(fullFormBody.data.pdfRenderer.value).toBe("typst");
+    expect(fullFormBody.data.llmApiKeyHint).toBe("sk-r");
+    expect(fullFormBody.data.backupHour.value).toBe(5);
 
     // Resume rendering is personal: a regular user can switch to Local Typst.
     const rendererRes = await fetch(`${baseUrl}/api/settings`, {
