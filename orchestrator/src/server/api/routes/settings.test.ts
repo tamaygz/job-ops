@@ -796,6 +796,54 @@ describe.sequential("Settings API routes", () => {
     expect(endpointRes.status).toBe(403);
   });
 
+  it("connects OpenRouter via OAuth and stores the issued key", async () => {
+    const realFetch = globalThis.fetch;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) =>
+        String(input).startsWith("https://openrouter.ai/")
+          ? Promise.resolve(
+              new Response(JSON.stringify({ key: "sk-or-v1-oauth" }), {
+                status: 200,
+              }),
+            )
+          : realFetch(input, init),
+      );
+    try {
+      const startRes = await fetch(
+        `${baseUrl}/api/settings/openrouter-oauth/start`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            origin: "https://jobs.example.com",
+            returnTo: "/onboarding",
+          }),
+        },
+      );
+      const startBody = await startRes.json();
+      expect(startRes.status).toBe(200);
+      const state = new URL(startBody.data.authUrl).searchParams.get("state");
+
+      const completeRes = await fetch(
+        `${baseUrl}/api/settings/openrouter-oauth/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: "auth-code", state }),
+        },
+      );
+      const completeBody = await completeRes.json();
+      expect(completeRes.status).toBe(200);
+      expect(completeBody.data.returnTo).toBe("/onboarding");
+      expect(completeBody.data.settings.llmProvider.value).toBe("openrouter");
+      expect(completeBody.data.settings.llmOpenRouterAuth.value).toBe("oauth");
+      expect(completeBody.data.settings.llmApiKeyHint).toBe("sk-o");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("preserves upstream 404 from Reactive Resume project lookup", async () => {
     const { RxResumeRequestError } = await import("@server/services/rxresume");
     vi.mocked(getResume).mockRejectedValue(

@@ -44,6 +44,9 @@ export const LLM_PROVIDER_VALUES = [
 ] as const;
 export type LlmProviderId = (typeof LLM_PROVIDER_VALUES)[number];
 
+export const OPENROUTER_AUTH_VALUES = ["oauth", "apikey"] as const;
+export type OpenRouterAuth = (typeof OPENROUTER_AUTH_VALUES)[number];
+
 export const WEB_SEARCH_PROVIDER_VALUES = ["bing", "searxng", "brave"] as const;
 export type WebSearchProviderId = (typeof WEB_SEARCH_PROVIDER_VALUES)[number];
 
@@ -258,6 +261,7 @@ export interface AppSettings {
   // Typed settings (Resolved):
   model: Resolved<string>;
   llmProvider: Resolved<string>;
+  llmOpenRouterAuth: Resolved<OpenRouterAuth | null>;
   llmBaseUrl: Resolved<string>;
   llmPurposeOverrides: Resolved<LlmPurposeOverrides>;
   pipelineWebhookUrl: Resolved<string>;

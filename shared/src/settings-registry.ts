@@ -15,6 +15,8 @@ import {
   type LlmProviderId,
   type LlmPurposeApiKeys,
   type LlmPurposeOverrides,
+  OPENROUTER_AUTH_VALUES,
+  type OpenRouterAuth,
   PDF_PAPER_SIZE_VALUES,
   PDF_RENDERER_VALUES,
   type PdfPaperSize,
@@ -427,6 +429,20 @@ export const settingsRegistry = {
         : "openrouter",
     parse: normalizeLlmProviderOrNull,
     serialize: (value: string | null | undefined): string | null =>
+      value ?? null,
+  },
+  /** How the OpenRouter key was obtained; only picks which provider entry the UI shows. */
+  llmOpenRouterAuth: {
+    kind: "typed" as const,
+    scope: "user" as const,
+    editableBy: "self" as const,
+    schema: z.enum(OPENROUTER_AUTH_VALUES).nullable(),
+    default: (): OpenRouterAuth | null => null,
+    parse: (raw: string | undefined): OpenRouterAuth | null =>
+      (OPENROUTER_AUTH_VALUES as readonly string[]).includes(raw ?? "")
+        ? (raw as OpenRouterAuth)
+        : null,
+    serialize: (value: OpenRouterAuth | null | undefined): string | null =>
       value ?? null,
   },
   llmBaseUrl: {
