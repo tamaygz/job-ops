@@ -39,9 +39,17 @@ function parseOrigin(value: string): string {
 
 /** Only paths inside this app, so the callback can never send the user elsewhere. */
 function safeReturnTo(value: string | null | undefined): string {
-  return value?.startsWith("/") && !value.startsWith("//")
-    ? value
-    : "/settings";
+  if (!value?.startsWith("/") || value.startsWith("//")) return "/settings";
+  const origin = "https://jobops.invalid";
+  try {
+    const target = new URL(value, origin);
+    if (target.origin === origin && !target.pathname.startsWith("//")) {
+      return `${target.pathname}${target.search}${target.hash}`;
+    }
+  } catch {
+    // Fall back to Settings when the destination cannot be parsed.
+  }
+  return "/settings";
 }
 
 export async function startOpenRouterOAuth(input: {
