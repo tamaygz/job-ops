@@ -854,6 +854,13 @@ settingsRouter.post(
             modelScorer: null,
             modelTailoring: null,
             modelProjectSelection: null,
+            llmPurposeOverrides: Object.fromEntries(
+              Object.entries(
+                settingsRegistry.llmPurposeOverrides.parse(
+                  (await getSetting("llmPurposeOverrides")) ?? undefined,
+                ) ?? {},
+              ).filter(([, override]) => Boolean(override?.provider)),
+            ),
           };
     // Same permission check as PATCH /api/settings, so there is one policy.
     const { input, refused } = await authorizeSettingsUpdate({
