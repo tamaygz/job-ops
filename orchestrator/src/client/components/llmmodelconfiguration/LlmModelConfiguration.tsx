@@ -3,6 +3,7 @@ import { ClaudeCliSetupHint } from "@client/components/ClaudeCliSetupHint";
 import { CodexAuthPanel } from "@client/components/CodexAuthPanel";
 import { GeminiCliSetupHint } from "@client/components/GeminiCliSetupHint";
 import PurposeOverrideCard from "@client/components/llmmodelconfiguration/PurposeOverrideCard";
+import { OpenRouterOAuthPanel } from "@client/components/OpenRouterOAuthPanel";
 import { SettingsInput } from "@client/pages/settings/components/SettingsInput";
 import {
   formatSecretHint,
@@ -17,6 +18,7 @@ import type {
   LlmPurpose,
   LlmPurposeApiKeyHints,
   LlmPurposeOverrides,
+  OpenRouterAuth,
 } from "@shared/types";
 import { RefreshCw } from "lucide-react";
 import type React from "react";
@@ -42,6 +44,10 @@ import {
   renderKeyHelper,
 } from "./llm-model-configuration-helpers";
 import ModelField from "./ModelField";
+
+// UI-only entry: OpenRouter with a key obtained through OAuth.
+const OPENROUTER_OAUTH_OPTION = "openrouter_oauth";
+const OPENROUTER_OAUTH_LABEL = "OpenRouter (OAuth, default)";
 
 type TextFieldBinding = {
   value: string;
@@ -79,6 +85,11 @@ type LlmModelConfigurationProps = {
   modelTailoring?: TextFieldBinding;
   modelProjectSelection?: TextFieldBinding;
   purposeOverrides?: PurposeOverrideBinding;
+  /** Which OpenRouter entry is chosen; both store provider "openrouter". */
+  openRouterAuth?: {
+    value: OpenRouterAuth | null;
+    onChange: (value: OpenRouterAuth) => void;
+  };
   validationSlot?: React.ReactNode;
   onCodexAuthStatusChange?: React.ComponentProps<
     typeof CodexAuthPanel
@@ -102,6 +113,7 @@ export function LlmModelConfiguration({
   modelTailoring,
   modelProjectSelection,
   purposeOverrides,
+  openRouterAuth,
   validationSlot,
   onCodexAuthStatusChange,
 }: LlmModelConfigurationProps) {
@@ -206,6 +218,22 @@ export function LlmModelConfiguration({
     modelProjectSelection?.onChange("");
   };
 
+  // No stored choice: a user who already saved a key keeps the API key entry.
+  const openRouterMode =
+    openRouterAuth?.value ?? (apiKeyHint ? "apikey" : "oauth");
+  const isOpenRouterOAuth =
+    selectedProvider === "openrouter" && openRouterMode === "oauth";
+  const handleProviderSelect = (value: string) => {
+    if (value === OPENROUTER_OAUTH_OPTION || value === "openrouter") {
+      openRouterAuth?.onChange(
+        value === OPENROUTER_OAUTH_OPTION ? "oauth" : "apikey",
+      );
+      if (selectedProvider !== "openrouter") handleProviderChange("openrouter");
+      return;
+    }
+    handleProviderChange(value);
+  };
+
   const formattedKeyHint = formatSecretHint(apiKeyHint ?? null);
   const hasSavedKey = Boolean(apiKeyHint);
   const apiKeyLabel = providerConfig.requiresApiKey
@@ -307,8 +335,10 @@ export function LlmModelConfiguration({
                 Provider
               </label>
               <Select
-                value={selectedProvider}
-                onValueChange={handleProviderChange}
+                value={
+                  isOpenRouterOAuth ? OPENROUTER_OAUTH_OPTION : selectedProvider
+                }
+                onValueChange={handleProviderSelect}
                 disabled={disabled}
               >
                 <SelectTrigger
@@ -318,11 +348,21 @@ export function LlmModelConfiguration({
                   <SelectValue placeholder="Select provider" />
                 </SelectTrigger>
                 <SelectContent>
-                  {LLM_PROVIDERS.map((llmProvider) => (
+                  {LLM_PROVIDERS.flatMap((llmProvider) => [
+                    ...(llmProvider === "openrouter"
+                      ? [
+                          <SelectItem
+                            key={OPENROUTER_OAUTH_OPTION}
+                            value={OPENROUTER_OAUTH_OPTION}
+                          >
+                            {OPENROUTER_OAUTH_LABEL}
+                          </SelectItem>,
+                        ]
+                      : []),
                     <SelectItem key={llmProvider} value={llmProvider}>
                       {LLM_PROVIDER_LABELS[llmProvider]}
-                    </SelectItem>
-                  ))}
+                    </SelectItem>,
+                  ])}
                 </SelectContent>
               </Select>
               {provider.error ? (
@@ -359,7 +399,12 @@ export function LlmModelConfiguration({
                 current={mode === "settings" ? resolvedBaseUrl : undefined}
               />
             ) : null}
-            {showApiKey ? (
+            {isOpenRouterOAuth ? (
+              <OpenRouterOAuthPanel
+                disabled={disabled}
+                apiKeyHint={apiKeyHint}
+              />
+            ) : showApiKey ? (
               <SettingsInput
                 label={apiKeyLabel}
                 inputProps={{

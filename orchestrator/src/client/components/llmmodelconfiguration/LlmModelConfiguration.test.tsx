@@ -1,4 +1,4 @@
-import { getLlmModels } from "@client/api";
+import { getLlmModels, startOpenRouterOAuth } from "@client/api";
 import {
   act,
   fireEvent,
@@ -26,6 +26,7 @@ vi.mock("@client/api", () => ({
   }),
   getLlmModels: vi.fn().mockResolvedValue([]),
   startCodexAuth: vi.fn(),
+  startOpenRouterOAuth: vi.fn(),
 }));
 
 // jsdom has no measured list viewport; keep real dropdown behavior and render its small option set.
@@ -190,5 +191,87 @@ describe("LlmModelConfiguration", () => {
       screen.getByRole("button", { name: "Refresh models" }),
     ).toBeDisabled();
     expect(getLlmModels).not.toHaveBeenCalled();
+  });
+
+  describe("OpenRouter entries", () => {
+    it("defaults to OAuth with a Connect button when no key is saved", () => {
+      render(
+        <LlmModelConfiguration
+          mode="compact"
+          disabled={false}
+          selectedProvider="openrouter"
+          provider={textField}
+          baseUrl={textField}
+          apiKey={textField}
+          model={textField}
+          openRouterAuth={{ value: null, onChange: vi.fn() }}
+        />,
+      );
+      expect(
+        screen.getByRole("button", { name: "Connect with OpenRouter" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText(/api key/i)).not.toBeInTheDocument();
+    });
+
+    it("keeps the API key entry for a user who already saved a key", () => {
+      render(
+        <LlmModelConfiguration
+          mode="compact"
+          disabled={false}
+          selectedProvider="openrouter"
+          apiKeyHint="sk-o"
+          provider={textField}
+          baseUrl={textField}
+          apiKey={textField}
+          model={textField}
+          openRouterAuth={{ value: null, onChange: vi.fn() }}
+        />,
+      );
+      expect(screen.getByLabelText(/api key/i)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Connect with OpenRouter/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("starts the OAuth flow from the current page", async () => {
+      vi.mocked(startOpenRouterOAuth).mockResolvedValue({
+        authUrl: "https://openrouter.ai/auth?state=s",
+      });
+      const assign = vi.fn();
+      vi.stubGlobal("location", {
+        ...window.location,
+        origin: "https://jobs.example.com",
+        pathname: "/onboarding",
+        assign,
+      });
+      try {
+        render(
+          <LlmModelConfiguration
+            mode="compact"
+            disabled={false}
+            selectedProvider="openrouter"
+            provider={textField}
+            baseUrl={textField}
+            apiKey={textField}
+            model={textField}
+            openRouterAuth={{ value: "oauth", onChange: vi.fn() }}
+          />,
+        );
+        fireEvent.click(
+          screen.getByRole("button", { name: "Connect with OpenRouter" }),
+        );
+        await waitFor(() =>
+          expect(assign).toHaveBeenCalledWith(
+            "https://openrouter.ai/auth?state=s",
+          ),
+        );
+        expect(startOpenRouterOAuth).toHaveBeenCalledWith({
+          origin: "https://jobs.example.com",
+          returnTo: "/onboarding",
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 });

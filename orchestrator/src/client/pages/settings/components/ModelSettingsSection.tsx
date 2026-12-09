@@ -95,6 +95,11 @@ export const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
         apiKeyHint={values.llmApiKeyHint}
         effectiveModel={values.effective}
         defaultModel={values.default}
+        openRouterAuth={{
+          value: watch("llmOpenRouterAuth") ?? values.llmOpenRouterAuth,
+          onChange: (value) =>
+            setValue("llmOpenRouterAuth", value, { shouldDirty: true }),
+        }}
         provider={{
           value: selectedProvider,
           onChange: (value) =>

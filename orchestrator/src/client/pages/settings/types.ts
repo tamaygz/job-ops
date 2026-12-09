@@ -1,3 +1,4 @@
+import type { OpenRouterAuth } from "@shared/types";
 import type {
   ChatStyleLanguageMode,
   ChatStyleManualLanguage,
@@ -16,6 +17,7 @@ export type ModelValues = EffectiveDefault<string> & {
   tailoring: string;
   projectSelection: string;
   llmProvider: string;
+  llmOpenRouterAuth: OpenRouterAuth | null;
   llmBaseUrl: string;
   llmApiKeyHint: string | null;
   llmPurposeOverrides: LlmPurposeOverrides;

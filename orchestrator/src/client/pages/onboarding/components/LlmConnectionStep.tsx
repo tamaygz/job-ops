@@ -4,7 +4,9 @@ import {
   getLlmProviderConfig,
   type LlmProviderId,
 } from "@client/pages/settings/utils";
+import type { OpenRouterAuth } from "@shared/types";
 import type React from "react";
+import { useState } from "react";
 import type { ValidationState } from "../types";
 import { InlineValidation } from "./InlineValidation";
 
@@ -52,6 +54,11 @@ export const LlmConnectionStep: React.FC<{
       ? { ...validation, checked: false, message: null }
       : validation;
 
+  // Onboarding saves the key itself; this only remembers which entry is chosen.
+  const [openRouterAuth, setOpenRouterAuth] = useState<OpenRouterAuth | null>(
+    null,
+  );
+
   return (
     <div data-onboarding-target="model-form">
       <LlmModelConfiguration
@@ -63,6 +70,7 @@ export const LlmConnectionStep: React.FC<{
         apiKeyHint={llmKeyHint}
         effectiveModel={effectiveModel}
         defaultModel={defaultModel}
+        openRouterAuth={{ value: openRouterAuth, onChange: setOpenRouterAuth }}
         provider={{
           value: selectedProvider,
           onChange: onProviderChange,

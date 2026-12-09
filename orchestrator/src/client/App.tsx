@@ -34,6 +34,7 @@ import { JobPage } from "./pages/JobPage";
 import { O365OauthCallbackPage } from "./pages/O365OauthCallbackPage";
 import { OfflinePage } from "./pages/OfflinePage";
 import { OnboardingPage } from "./pages/OnboardingPage";
+import { OpenRouterCallbackPage } from "./pages/OpenRouterCallbackPage";
 import { OrchestratorPage } from "./pages/OrchestratorPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SsoCallbackPage } from "./pages/SsoCallbackPage";
@@ -211,6 +212,10 @@ export const App: React.FC = () => {
                 <Route
                   path="/sso/callback/:provider"
                   element={<SsoCallbackPage />}
+                />
+                <Route
+                  path="/oauth/openrouter/callback"
+                  element={<OpenRouterCallbackPage />}
                 />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/tracer-links" element={<TracerLinksPage />} />
