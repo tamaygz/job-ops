@@ -45,7 +45,7 @@ import {
 } from "@server/services/rxresume";
 import { getEffectiveSettings } from "@server/services/settings";
 import {
-  canEditSettings,
+  authorizeSettingsUpdate,
   LLM_SETTING_KEYS,
 } from "@server/services/settings-policy";
 import { applySettingsUpdates } from "@server/services/settings-update";
@@ -435,9 +435,21 @@ settingsRouter.patch(
       );
     }
 
-    const input = updateSettingsSchema.parse(req.body);
-    if (!(await canEditSettings(input))) {
-      fail(res, forbidden("You cannot edit one or more of these settings"));
+    const { input, refused } = await authorizeSettingsUpdate(
+      updateSettingsSchema.parse(req.body),
+    );
+    if (refused.length > 0) {
+      logger.warn("Refused settings update", {
+        requestId: getRequestId() ?? null,
+        route: "PATCH /api/settings",
+        refusedKeys: refused,
+      });
+      fail(
+        res,
+        forbidden(
+          `Only a system admin can change these settings: ${refused.join(", ")}`,
+        ),
+      );
       return;
     }
     if (LLM_SETTING_KEYS.some((key) => hasInputKey(input, key))) {

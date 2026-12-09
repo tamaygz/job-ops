@@ -1,6 +1,7 @@
 import { getTenantId, getUserId, isSystemAdmin } from "@infra/request-context";
 import { getJobOpsAppConfig } from "@server/config/app-mode";
 import { db, schema } from "@server/db";
+import { getSetting } from "@server/repositories/settings";
 import { getCurrentAccountEntitlements } from "@server/services/account-entitlements";
 import {
   type SettingEditPolicy,
@@ -62,9 +63,31 @@ export async function getEditableSettingKeys(): Promise<SettingKey[]> {
     .map(([key]) => key);
 }
 
-export async function canEditSettings(
+/**
+ * Splits a settings update into what the current user may apply and the keys
+ * they tried to change without permission. Forms send every field, so a key
+ * the user cannot edit is dropped when its value is unchanged instead of
+ * failing the whole save. Non-editable keys are never applied either way.
+ */
+export async function authorizeSettingsUpdate(
   input: UpdateSettingsInput,
-): Promise<boolean> {
+): Promise<{ input: UpdateSettingsInput; refused: SettingKey[] }> {
   const editable = new Set(await getEditableSettingKeys());
-  return Object.keys(input).every((key) => editable.has(key as SettingKey));
+  const allowed: Record<string, unknown> = {};
+  const refused: SettingKey[] = [];
+  for (const [key, value] of Object.entries(input)) {
+    if (editable.has(key as SettingKey)) {
+      allowed[key] = value;
+      continue;
+    }
+    const definition = settingsRegistry[key as SettingKey] as
+      | { serialize?: (value: unknown) => string | null }
+      | undefined;
+    // Secrets have no serializer, so any value sent for them counts as a change.
+    const unchanged =
+      definition?.serialize !== undefined &&
+      definition.serialize(value) === (await getSetting(key as SettingKey));
+    if (!unchanged) refused.push(key as SettingKey);
+  }
+  return { input: allowed as UpdateSettingsInput, refused };
 }
