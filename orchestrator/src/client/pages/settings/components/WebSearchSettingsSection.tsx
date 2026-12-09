@@ -228,7 +228,11 @@ export const WebSearchSettingsSection: React.FC<
                   }}
                   disabled={disabled || locked("webSearchBingEndpoint")}
                   placeholder={values.bingEndpoint.default}
-                  helper={locked("webSearchBingEndpoint") ? ADMIN_ONLY_HELPER : "Default: https://api.bing.microsoft.com/v7.0/search"}
+                  helper={
+                    locked("webSearchBingEndpoint")
+                      ? ADMIN_ONLY_HELPER
+                      : "Default: https://api.bing.microsoft.com/v7.0/search"
+                  }
                   current={`Effective: ${values.bingEndpoint.effective}`}
                 />
               )}
@@ -254,7 +258,11 @@ export const WebSearchSettingsSection: React.FC<
                   }}
                   disabled={disabled || locked("webSearchSearxngBaseUrl")}
                   placeholder="https://searx.example.com"
-                  helper={locked("webSearchSearxngBaseUrl") ? ADMIN_ONLY_HELPER : "Base URL for your SearXNG instance (no /search needed)."}
+                  helper={
+                    locked("webSearchSearxngBaseUrl")
+                      ? ADMIN_ONLY_HELPER
+                      : "Base URL for your SearXNG instance (no /search needed)."
+                  }
                   current={`Effective: ${values.searxngBaseUrl.effective || "Not set"}`}
                 />
               )}
@@ -273,7 +281,11 @@ export const WebSearchSettingsSection: React.FC<
                     onChange: (event) => field.onChange(event.target.value),
                   }}
                   disabled={disabled || locked("webSearchSearxngApiKey")}
-                  helper={locked("webSearchSearxngApiKey") ? ADMIN_ONLY_HELPER : "Sent as X-API-Key header when configured."}
+                  helper={
+                    locked("webSearchSearxngApiKey")
+                      ? ADMIN_ONLY_HELPER
+                      : "Sent as X-API-Key header when configured."
+                  }
                   current={`Current: ${formatSecretHint(values.searxngApiKeyHint)}`}
                 />
               )}

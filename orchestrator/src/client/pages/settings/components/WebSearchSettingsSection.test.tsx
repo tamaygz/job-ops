@@ -10,7 +10,10 @@ const values: WebSearchValues = {
   providers: { effective: ["searxng"], default: [] },
   resultLimit: { effective: 8, default: 8 },
   market: { effective: "en-US", default: "en-US" },
-  bingEndpoint: { effective: "https://bing.test", default: "https://bing.test" },
+  bingEndpoint: {
+    effective: "https://bing.test",
+    default: "https://bing.test",
+  },
   searxngBaseUrl: { effective: "", default: "" },
   bingApiKeyHint: null,
   searxngApiKeyHint: null,
@@ -34,7 +37,9 @@ const Harness = ({ editableKeys }: { editableKeys?: string[] }) => {
 
 describe("WebSearchSettingsSection", () => {
   it("locks admin-only endpoints for users who cannot edit them", () => {
-    render(<Harness editableKeys={["webSearchProviders", "webSearchBingApiKey"]} />);
+    render(
+      <Harness editableKeys={["webSearchProviders", "webSearchBingApiKey"]} />,
+    );
     expect(screen.getByLabelText("SearXNG Base URL")).toBeDisabled();
     expect(screen.getByLabelText("Bing Endpoint")).toBeDisabled();
     expect(screen.getByLabelText("Bing API Key")).not.toBeDisabled();
