@@ -41,3 +41,14 @@ export function deleteSource(
     { method: "DELETE" },
   );
 }
+
+/** Accept or reject every source waiting for review, optionally only one host. */
+export function reviewPendingSources(
+  dossierId: string,
+  input: { reviewState: "verified" | "rejected"; host?: string | null },
+): Promise<{ updated: number }> {
+  return fetchApi<{ updated: number }>(
+    `/investigator/dossiers/${dossierId}/sources/review`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}

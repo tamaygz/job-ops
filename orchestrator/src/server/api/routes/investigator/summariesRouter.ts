@@ -32,12 +32,11 @@ summariesRouter.get(
     const summaries = await summaryService.listSummaries(dossierId);
 
     if (latestOnly) {
+      // listSummaries returns newest first within each type.
       const latestByType = new Map<string, (typeof summaries)[number]>();
       for (const s of summaries) {
-        const existing = latestByType.get(s.summaryType);
-        if (!existing || s.version > existing.version) {
+        if (!latestByType.has(s.summaryType))
           latestByType.set(s.summaryType, s);
-        }
       }
       return ok(res, Array.from(latestByType.values()));
     }

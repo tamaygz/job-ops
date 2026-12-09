@@ -276,8 +276,8 @@ describe("runService", () => {
       expect(mocks.updateStatus).toHaveBeenCalledWith(RUN_ID, "cancelled");
       expect(mocks.writeEvent).toHaveBeenCalledWith(
         DOSSIER_ID,
-        "run_failed",
-        expect.objectContaining({ reason: "user_cancelled" }),
+        "run_cancelled",
+        { runKind: "company_brief", runId: RUN_ID },
         expect.objectContaining({ runId: RUN_ID }),
       );
     });

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type {
+  ConfidenceLabel,
   InvestigatorSource,
   ReviewState,
+  SourceReviewedBy,
   SourceType,
 } from "@shared/types";
 import { and, desc, eq } from "drizzle-orm";
@@ -28,6 +30,9 @@ export type SourceCreateData = {
   reviewState?: ReviewState;
   reviewerNote?: string | null;
   contentHash?: string | null;
+  confidence?: ConfidenceLabel | null;
+  confidenceReason?: string | null;
+  reviewedBy?: SourceReviewedBy | null;
 };
 
 export type SourceUpdateData = {
@@ -40,6 +45,9 @@ export type SourceUpdateData = {
   reviewState?: ReviewState;
   reviewerNote?: string | null;
   contentHash?: string | null;
+  confidence?: ConfidenceLabel | null;
+  confidenceReason?: string | null;
+  reviewedBy?: SourceReviewedBy | null;
 };
 
 function mapRowToSource(
@@ -59,6 +67,9 @@ function mapRowToSource(
     reviewState: row.reviewState as InvestigatorSource["reviewState"],
     reviewerNote: row.reviewerNote ?? null,
     contentHash: row.contentHash ?? null,
+    confidence: (row.confidence ?? null) as ConfidenceLabel | null,
+    confidenceReason: row.confidenceReason ?? null,
+    reviewedBy: (row.reviewedBy ?? null) as SourceReviewedBy | null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -150,6 +161,9 @@ export async function create(
       reviewState: data.reviewState ?? "unreviewed",
       reviewerNote: data.reviewerNote ?? null,
       contentHash: data.contentHash ?? null,
+      confidence: data.confidence ?? null,
+      confidenceReason: data.confidenceReason ?? null,
+      reviewedBy: data.reviewedBy ?? null,
       createdAt: now,
       updatedAt: now,
     })
@@ -180,6 +194,12 @@ export async function update(
     setValues.reviewerNote = data.reviewerNote ?? null;
   if (data.contentHash !== undefined)
     setValues.contentHash = data.contentHash ?? null;
+  if (data.confidence !== undefined)
+    setValues.confidence = data.confidence ?? null;
+  if (data.confidenceReason !== undefined)
+    setValues.confidenceReason = data.confidenceReason ?? null;
+  if (data.reviewedBy !== undefined)
+    setValues.reviewedBy = data.reviewedBy ?? null;
 
   const rows = await db
     .update(investigatorSources)

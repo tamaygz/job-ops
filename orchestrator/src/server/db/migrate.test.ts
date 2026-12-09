@@ -689,7 +689,7 @@ describe.sequential("database migrations", () => {
     );
   });
 
-  it("rebuilds legacy investigator timeline table to allow fetched/query events", async () => {
+  it("rebuilds legacy investigator timeline table to allow fetched/query/cancelled events", async () => {
     tempDir = await mkdtemp(join(tmpdir(), "job-ops-migrate-"));
     const script = `
       import { join } from "node:path";
@@ -746,6 +746,12 @@ describe.sequential("database migrations", () => {
           "INSERT INTO investigator_timeline_events(id, tenant_id, dossier_id, event_type, payload, occurred_at) VALUES (?, ?, ?, ?, ?, ?)",
         )
         .run("evt-new-2", "tenant_default", "dossier-1", "search_queried", "{}", 3);
+
+      migratedDb
+        .prepare(
+          "INSERT INTO investigator_timeline_events(id, tenant_id, dossier_id, event_type, payload, occurred_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run("evt-new-3", "tenant_default", "dossier-1", "run_cancelled", "{}", 4);
 
       const indexes = migratedDb
         .prepare("PRAGMA index_list(investigator_timeline_events)")
@@ -938,6 +944,135 @@ describe.sequential("database migrations", () => {
         throw new Error("Losing platform values were not retained in the audit");
       }
       upgraded.close();
+    `;
+
+    execFileSync(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script],
+      { env: { ...process.env, DATA_DIR: tempDir }, stdio: "pipe" },
+    );
+  });
+
+  it("enables web_search once for owners with the legacy source provider pair", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "job-ops-web-search-source-"));
+    const script = `
+      import { join } from "node:path";
+      import { pathToFileURL } from "node:url";
+      import Database from "better-sqlite3";
+
+      const migrationUrl = pathToFileURL(join(process.cwd(), "src/server/db/migrate.ts")).href;
+      await import(\`\${migrationUrl}?run=old\`);
+      const dbPath = join(process.env.DATA_DIR, "jobs.db");
+      const oldDb = new Database(dbPath);
+      oldDb.exec(\`
+        INSERT INTO users(id, username, password_hash, password_salt) VALUES
+          ('user-a', 'a', 'hash', 'salt'),
+          ('user-b', 'b', 'hash', 'salt'),
+          ('user-c', 'c', 'hash', 'salt'),
+          ('user-d', 'd', 'hash', 'salt');
+        INSERT INTO settings(tenant_id, user_id, key, value) VALUES
+          ('tenant_default', 'user-a', 'investigatorSourceProviders', '["linked_jobs","company_site"]'),
+          ('tenant_default', 'user-a', 'webSearchProviders', '["searxng"]'),
+          ('tenant_default', 'user-b', 'investigatorSourceProviders', '["linked_jobs","company_site"]'),
+          ('tenant_default', 'user-c', 'investigatorSourceProviders', '["company_site"]'),
+          ('tenant_default', 'user-c', 'webSearchProviders', '["searxng"]'),
+          ('tenant_default', 'user-d', 'investigatorSourceProviders', '["linked_jobs","company_site"]'),
+          ('tenant_default', 'user-d', 'webSearchProviders', '[]');
+        DELETE FROM app_data_migrations WHERE id = 'investigator-web-search-source-v1';
+      \`);
+      oldDb.close();
+
+      await import(\`\${migrationUrl}?run=upgrade\`);
+      const db = new Database(dbPath);
+      const read = () => Object.fromEntries(
+        db.prepare(
+          "SELECT user_id, value FROM settings WHERE key = 'investigatorSourceProviders'",
+        ).all().map((row) => [row.user_id, JSON.parse(row.value)]),
+      );
+      const expected = JSON.stringify({
+        "user-a": ["linked_jobs", "company_site", "web_search"],
+        "user-b": ["linked_jobs", "company_site"],
+        "user-c": ["company_site"],
+        "user-d": ["linked_jobs", "company_site"],
+      });
+      if (JSON.stringify(read()) !== expected) {
+        throw new Error("Unexpected source providers: " + JSON.stringify(read()));
+      }
+
+      // One-time: a user who later removes web_search keeps that choice.
+      db.prepare(
+        "UPDATE settings SET value = '[\\"linked_jobs\\",\\"company_site\\"]' WHERE user_id = 'user-a' AND key = 'investigatorSourceProviders'",
+      ).run();
+      db.close();
+      await import(\`\${migrationUrl}?run=repeat\`);
+      const again = new Database(dbPath, { readonly: true });
+      const value = again.prepare(
+        "SELECT value FROM settings WHERE user_id = 'user-a' AND key = 'investigatorSourceProviders'",
+      ).get().value;
+      again.close();
+      if (value !== '["linked_jobs","company_site"]') {
+        throw new Error("Migration re-ran: " + value);
+      }
+    `;
+
+    execFileSync(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script],
+      { env: { ...process.env, DATA_DIR: tempDir }, stdio: "pipe" },
+    );
+  });
+
+  it("moves the regex-only people default to the AI-first default once", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "job-ops-people-providers-"));
+    const script = `
+      import { join } from "node:path";
+      import { pathToFileURL } from "node:url";
+      import Database from "better-sqlite3";
+
+      const migrationUrl = pathToFileURL(join(process.cwd(), "src/server/db/migrate.ts")).href;
+      await import(\`\${migrationUrl}?run=old\`);
+      const dbPath = join(process.env.DATA_DIR, "jobs.db");
+      const oldDb = new Database(dbPath);
+      oldDb.exec(\`
+        INSERT INTO users(id, username, password_hash, password_salt) VALUES
+          ('user-a', 'a', 'hash', 'salt'),
+          ('user-b', 'b', 'hash', 'salt');
+        INSERT INTO settings(tenant_id, user_id, key, value) VALUES
+          ('tenant_default', 'user-a', 'investigatorPeopleProviders', '["source_text"]'),
+          ('tenant_default', 'user-b', 'investigatorPeopleProviders', '["source_text","ai_extract"]');
+        DELETE FROM app_data_migrations WHERE id = 'investigator-people-providers-v2';
+      \`);
+      oldDb.close();
+
+      await import(\`\${migrationUrl}?run=upgrade\`);
+      const db = new Database(dbPath);
+      const read = () => JSON.stringify(Object.fromEntries(
+        db.prepare(
+          "SELECT user_id, value FROM settings WHERE key = 'investigatorPeopleProviders'",
+        ).all().map((row) => [row.user_id, JSON.parse(row.value)]),
+      ));
+      const expected = JSON.stringify({
+        "user-a": ["web_search_people", "ai_extract", "source_text"],
+        "user-b": ["source_text", "ai_extract"],
+      });
+      if (read() !== expected) {
+        throw new Error("Unexpected people providers: " + read());
+      }
+
+      // One-time: a user who later picks regex-only keeps that choice.
+      db.prepare(
+        "UPDATE settings SET value = '[\\"source_text\\"]' WHERE user_id = 'user-a' AND key = 'investigatorPeopleProviders'",
+      ).run();
+      db.close();
+      await import(\`\${migrationUrl}?run=repeat\`);
+      const again = new Database(dbPath, { readonly: true });
+      const value = again.prepare(
+        "SELECT value FROM settings WHERE user_id = 'user-a' AND key = 'investigatorPeopleProviders'",
+      ).get().value;
+      again.close();
+      if (value !== '["source_text"]') {
+        throw new Error("Migration re-ran: " + value);
+      }
     `;
 
     execFileSync(

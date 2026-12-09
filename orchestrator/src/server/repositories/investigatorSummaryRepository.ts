@@ -5,7 +5,7 @@ import type {
   SummaryReviewState,
   SummaryType,
 } from "@shared/types";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, max } from "drizzle-orm";
 import { db, schema } from "../db/index";
 import { getActiveTenantId } from "../tenancy/context";
 
@@ -19,7 +19,6 @@ export type SummaryCreateData = {
   bodyMarkdown: string;
   factsJson: InvestigatorStatement[];
   hypothesesJson: InvestigatorStatement[];
-  version: number;
   reviewState?: SummaryReviewState;
 };
 
@@ -62,31 +61,14 @@ export async function findByDossier(
         eq(investigatorSummaries.dossierId, dossierId),
       ),
     )
+    // Newest first: after a dossier merge, version numbers from the two
+    // dossiers overlap and no longer say which summary is latest.
     .orderBy(
       investigatorSummaries.summaryType,
+      desc(investigatorSummaries.createdAt),
       desc(investigatorSummaries.version),
     );
   return rows.map(mapRow);
-}
-
-export async function findLatest(
-  dossierId: string,
-  summaryType: SummaryType,
-): Promise<InvestigatorSummary | null> {
-  const tenantId = getActiveTenantId();
-  const [row] = await db
-    .select()
-    .from(investigatorSummaries)
-    .where(
-      and(
-        eq(investigatorSummaries.tenantId, tenantId),
-        eq(investigatorSummaries.dossierId, dossierId),
-        eq(investigatorSummaries.summaryType, summaryType),
-      ),
-    )
-    .orderBy(desc(investigatorSummaries.version))
-    .limit(1);
-  return row ? mapRow(row) : null;
 }
 
 export async function findById(
@@ -111,6 +93,16 @@ export async function create(
   const tenantId = getActiveTenantId();
   const id = randomUUID();
   const now = new Date().toISOString();
+  const [{ maxVersion }] = await db
+    .select({ maxVersion: max(investigatorSummaries.version) })
+    .from(investigatorSummaries)
+    .where(
+      and(
+        eq(investigatorSummaries.tenantId, tenantId),
+        eq(investigatorSummaries.dossierId, data.dossierId),
+        eq(investigatorSummaries.summaryType, data.summaryType),
+      ),
+    );
 
   const [row] = await db
     .insert(investigatorSummaries)
@@ -124,7 +116,7 @@ export async function create(
       bodyMarkdown: data.bodyMarkdown,
       factsJson: data.factsJson,
       hypothesesJson: data.hypothesesJson,
-      version: data.version,
+      version: (maxVersion ?? 0) + 1,
       reviewState: data.reviewState ?? "draft",
       createdAt: now,
       updatedAt: now,

@@ -5,7 +5,11 @@
 import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type SettingScope, settingsRegistry } from "@shared/settings-registry";
+import {
+  DEFAULT_INVESTIGATOR_PEOPLE_PROVIDERS,
+  type SettingScope,
+  settingsRegistry,
+} from "@shared/settings-registry";
 import Database from "better-sqlite3";
 import { getDataDir } from "../config/dataDir";
 
@@ -180,6 +184,9 @@ const pipelineRunsHasConfigSnapshot = tableHasColumn(
 const pipelineRunsHasTenantId = tableHasColumn("pipeline_runs", "tenant_id");
 const jobsHasPdfRegenerating = tableHasColumn("jobs", "pdf_regenerating");
 const jobsHasJobBrief = tableHasColumn("jobs", "job_brief");
+const investigatorSourcesMissingConfidence =
+  tableExists("investigator_sources") &&
+  !tableHasColumn("investigator_sources", "confidence");
 const shouldAddInvestigatorDossiersArchivedAt =
   tableExists("investigator_dossiers") &&
   !tableHasColumn("investigator_dossiers", "archived_at");
@@ -1328,6 +1335,9 @@ const migrations = [
     review_state TEXT NOT NULL DEFAULT 'unreviewed' CHECK(review_state IN ('unreviewed','verified','low_confidence','outdated','rejected')),
     reviewer_note TEXT,
     content_hash TEXT,
+    confidence TEXT,
+    confidence_reason TEXT,
+    reviewed_by TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
@@ -1395,7 +1405,7 @@ const migrations = [
     tenant_id TEXT NOT NULL DEFAULT 'tenant_default',
     dossier_id TEXT NOT NULL,
     run_id TEXT,
-    event_type TEXT NOT NULL CHECK(event_type IN ('dossier_created','job_linked','run_started','run_completed','run_partial_failed','run_failed','source_saved','source_reviewed','person_saved','salary_saved','summary_saved','status_changed','dossier_merged','url_fetched','search_queried')),
+    event_type TEXT NOT NULL CHECK(event_type IN ('dossier_created','job_linked','run_started','run_completed','run_partial_failed','run_failed','run_cancelled','source_saved','source_reviewed','person_saved','salary_saved','summary_saved','status_changed','dossier_merged','url_fetched','search_queried')),
     payload TEXT NOT NULL,
     occurred_at INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -1419,6 +1429,15 @@ const migrations = [
   `CREATE INDEX IF NOT EXISTS idx_investigator_timeline_events_dossier_event_type ON investigator_timeline_events(dossier_id, event_type)`,
   ...(shouldAddInvestigatorDossiersArchivedAt
     ? [`ALTER TABLE investigator_dossiers ADD COLUMN archived_at TEXT`]
+    : []),
+  ...(investigatorSourcesMissingConfidence
+    ? [
+        `ALTER TABLE investigator_sources ADD COLUMN confidence TEXT`,
+        `ALTER TABLE investigator_sources ADD COLUMN confidence_reason TEXT`,
+        `ALTER TABLE investigator_sources ADD COLUMN reviewed_by TEXT`,
+        // Existing explicit reviews came from people; unreviewed rows get scored lazily.
+        `UPDATE investigator_sources SET reviewed_by = 'user' WHERE review_state != 'unreviewed'`,
+      ]
     : []),
 ];
 
@@ -1866,7 +1885,8 @@ function rebuildInvestigatorTimelineEventsTable(): void {
   const hasNewEventTypes =
     typeof timelineTableSql === "string" &&
     timelineTableSql.includes("'url_fetched'") &&
-    timelineTableSql.includes("'search_queried'");
+    timelineTableSql.includes("'search_queried'") &&
+    timelineTableSql.includes("'run_cancelled'");
 
   if (hasNewEventTypes) return;
 
@@ -1885,7 +1905,7 @@ function rebuildInvestigatorTimelineEventsTable(): void {
         tenant_id TEXT NOT NULL DEFAULT 'tenant_default',
         dossier_id TEXT NOT NULL,
         run_id TEXT,
-        event_type TEXT NOT NULL CHECK(event_type IN ('dossier_created','job_linked','run_started','run_completed','run_partial_failed','run_failed','source_saved','source_reviewed','person_saved','salary_saved','summary_saved','status_changed','dossier_merged','url_fetched','search_queried')),
+        event_type TEXT NOT NULL CHECK(event_type IN ('dossier_created','job_linked','run_started','run_completed','run_partial_failed','run_failed','run_cancelled','source_saved','source_reviewed','person_saved','salary_saved','summary_saved','status_changed','dossier_merged','url_fetched','search_queried')),
         payload TEXT NOT NULL,
         occurred_at INTEGER NOT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -2055,6 +2075,92 @@ function migrateSettingsOwnership(): void {
       .run(marker);
   });
   migrate();
+}
+
+// Older defaults stored source providers as [linked_jobs, company_site] before
+// web_search existed. Enable web_search once for owners who configured search.
+function migrateLegacyInvestigatorWebSearchSource(): void {
+  const marker = "investigator-web-search-source-v1";
+  if (
+    sqlite.prepare("SELECT 1 FROM app_data_migrations WHERE id = ?").get(marker)
+  ) {
+    return;
+  }
+
+  sqlite.transaction(() => {
+    const rows = sqlite
+      .prepare(`SELECT rowid, tenant_id, user_id, value FROM settings
+        WHERE key = 'investigatorSourceProviders'`)
+      .all() as Array<{
+      rowid: number;
+      tenant_id: string | null;
+      user_id: string | null;
+      value: string;
+    }>;
+    const webSearch = sqlite.prepare(`SELECT value FROM settings
+      WHERE key = 'webSearchProviders' AND tenant_id IS ? AND user_id IS ?`);
+    const update = sqlite.prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE rowid = ?",
+    );
+
+    for (const row of rows) {
+      const providers =
+        settingsRegistry.investigatorSourceProviders.parse(row.value) ?? [];
+      const lower = providers.map((value) => value.toLowerCase());
+      const isLegacyPair =
+        providers.length === 2 &&
+        lower.includes("linked_jobs") &&
+        lower.includes("company_site");
+      if (!isLegacyPair) continue;
+
+      const webSearchRow = webSearch.get(row.tenant_id, row.user_id) as
+        | { value: string }
+        | undefined;
+      const configured = webSearchRow
+        ? (settingsRegistry.webSearchProviders.parse(webSearchRow.value) ?? [])
+        : [];
+      if (configured.length === 0) continue;
+
+      update.run(JSON.stringify([...providers, "web_search"]), row.rowid);
+    }
+
+    sqlite
+      .prepare("INSERT INTO app_data_migrations(id) VALUES (?)")
+      .run(marker);
+  })();
+}
+
+// The people default used to be regex-only. Owners who kept that default get
+// the AI-first default once; any other choice is left alone.
+function migrateInvestigatorPeopleProvidersV2(): void {
+  const marker = "investigator-people-providers-v2";
+  if (
+    sqlite.prepare("SELECT 1 FROM app_data_migrations WHERE id = ?").get(marker)
+  ) {
+    return;
+  }
+
+  sqlite.transaction(() => {
+    const rows = sqlite
+      .prepare(`SELECT rowid, value FROM settings
+        WHERE key = 'investigatorPeopleProviders'`)
+      .all() as Array<{ rowid: number; value: string }>;
+    const update = sqlite.prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE rowid = ?",
+    );
+    for (const row of rows) {
+      const providers =
+        settingsRegistry.investigatorPeopleProviders.parse(row.value) ?? [];
+      if (providers.length !== 1 || providers[0] !== "source_text") continue;
+      update.run(
+        JSON.stringify(DEFAULT_INVESTIGATOR_PEOPLE_PROVIDERS),
+        row.rowid,
+      );
+    }
+    sqlite
+      .prepare("INSERT INTO app_data_migrations(id) VALUES (?)")
+      .run(marker);
+  })();
 }
 
 function ensureTracerLinksUniqueIndex(): void {
@@ -2408,6 +2514,9 @@ rebuildSettingsTable();
 rebuildInvestigatorTimelineEventsTable();
 seedLegacyOnboardingMigration();
 migrateSettingsOwnership();
+// Must run after migrateSettingsOwnership so rows are matched by final owner.
+migrateLegacyInvestigatorWebSearchSource();
+migrateInvestigatorPeopleProvidersV2();
 ensureTracerLinksUniqueIndex();
 sqlite.exec("DROP INDEX IF EXISTS idx_settings_tenant_key_unique");
 sqlite.exec("DROP INDEX IF EXISTS idx_settings_tenant_user_key_unique");

@@ -120,7 +120,10 @@ export async function runInvestigatorPhases(args: {
     message: "Generating summaries",
   });
 
-  await runSummaryPhase(context);
+  const summary = await runSummaryPhase(context);
+  if (summary.failures.length > 0) {
+    failures.push({ phase: "summary", providers: summary.failures });
+  }
 
   log.info("Investigator phases completed", {
     runId: args.runId,

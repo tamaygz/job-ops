@@ -33,7 +33,7 @@ describe("investigator/gather/settings", () => {
     ]);
   });
 
-  it("restores web_search for legacy source provider list when web search providers are configured", async () => {
+  it("returns stored source providers unchanged (legacy fix-up is a DB migration)", async () => {
     mocks.getSetting.mockImplementation(async (key: string) => {
       if (key === "investigatorSourceProviders") {
         return JSON.stringify(["linked_jobs", "company_site"]);
@@ -46,26 +46,15 @@ describe("investigator/gather/settings", () => {
 
     const settings = await loadInvestigatorGatherSettings();
 
-    expect(settings.sourceProviders).toEqual([
-      "linked_jobs",
-      "company_site",
-      "web_search",
-    ]);
+    expect(settings.sourceProviders).toEqual(["linked_jobs", "company_site"]);
+    expect(mocks.getSetting).not.toHaveBeenCalledWith("webSearchProviders");
   });
 
-  it("does not restore web_search when source providers are intentionally customized", async () => {
-    mocks.getSetting.mockImplementation(async (key: string) => {
-      if (key === "investigatorSourceProviders") {
-        return JSON.stringify(["company_site"]);
-      }
-      if (key === "webSearchProviders") {
-        return JSON.stringify(["searxng", "brave"]);
-      }
-      return null;
-    });
-
+  it("falls back to defaults when nothing is stored", async () => {
     const settings = await loadInvestigatorGatherSettings();
 
-    expect(settings.sourceProviders).toEqual(["company_site"]);
+    expect(settings.sourceProviders.length).toBeGreaterThan(0);
+    expect(settings.peopleProviders.length).toBeGreaterThan(0);
+    expect(settings.salaryProviders.length).toBeGreaterThan(0);
   });
 });

@@ -10,17 +10,43 @@ const SUMMARY_TYPES_BY_RUN_KIND: Record<RunKind, SummaryType[]> = {
 
 export async function runSummaryPhase(
   context: InvestigatorGatherContext,
-): Promise<{ createdCount: number }> {
+): Promise<{ createdCount: number; failures: string[] }> {
   const summaryTypes = SUMMARY_TYPES_BY_RUN_KIND[context.runKind] ?? [];
   let createdCount = 0;
+  const failures: string[] = [];
+
+  if (!(await summaryService.hasSummarySources(context.dossierId))) {
+    context.reportProgress({
+      runId: context.runId,
+      dossierId: context.dossierId,
+      status: "running",
+      phase: "summary",
+      message: "Summary waits for source review",
+    });
+    return { createdCount, failures };
+  }
 
   for (const summaryType of summaryTypes) {
-    await summaryService.regenerateSummary(
-      context.dossierId,
-      summaryType,
-      context.runId,
-      context.researchQuestion,
-    );
+    const label = summaryType.replace(/_/g, " ");
+    try {
+      await summaryService.regenerateSummary(
+        context.dossierId,
+        summaryType,
+        context.runId,
+        context.researchQuestion,
+      );
+    } catch {
+      // summaryService logs the cause
+      failures.push(summaryType);
+      context.reportProgress({
+        runId: context.runId,
+        dossierId: context.dossierId,
+        status: "running",
+        phase: "summary",
+        message: `Failed to generate ${label}`,
+      });
+      continue;
+    }
     createdCount += 1;
 
     context.reportProgress({
@@ -28,9 +54,9 @@ export async function runSummaryPhase(
       dossierId: context.dossierId,
       status: "running",
       phase: "summary",
-      message: `Generated ${summaryType.replace(/_/g, " ")}`,
+      message: `Generated ${label}`,
     });
   }
 
-  return { createdCount };
+  return { createdCount, failures };
 }

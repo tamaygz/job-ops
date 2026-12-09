@@ -62,7 +62,10 @@ describe("runInvestigatorPhases", () => {
       createdCount: 1,
       failures: [],
     });
-    mocks.runSummaryPhase.mockResolvedValue(undefined);
+    mocks.runSummaryPhase.mockResolvedValue({
+      createdCount: 1,
+      failures: [],
+    });
     mocks.findRunById.mockResolvedValue({ status: "running" });
   });
 
@@ -116,6 +119,26 @@ describe("runInvestigatorPhases", () => {
       { phase: "sources", providers: ["source_a"] },
       { phase: "people", providers: ["people_a"] },
       { phase: "salary", providers: ["salary_a"] },
+    ]);
+  });
+
+  it("reports failed summaries as a phase failure", async () => {
+    mocks.runSummaryPhase.mockResolvedValue({
+      createdCount: 0,
+      failures: ["company_brief"],
+    });
+
+    const result = await runInvestigatorPhases({
+      runId: "run-4",
+      dossierId: "dossier-4",
+      runKind: "company_brief",
+      dossier: { id: "dossier-4", companyName: "Acme" } as never,
+      seedContext: null,
+      researchQuestion: null,
+    });
+
+    expect(result.failures).toEqual([
+      { phase: "summary", providers: ["company_brief"] },
     ]);
   });
 

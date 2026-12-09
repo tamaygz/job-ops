@@ -2,6 +2,7 @@ import * as investigatorApi from "@client/api/investigator";
 import {
   useCreateSource,
   useDeleteSource,
+  useReviewPendingSources,
 } from "@client/hooks/queries/useInvestigatorMutations";
 import { useSources } from "@client/hooks/queries/useInvestigatorQueries";
 import { showErrorToast } from "@client/lib/error-toast";
@@ -15,7 +16,9 @@ import type {
 import { SourceType as SourceTypeValues } from "@shared/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   ExternalLink,
   Plus,
@@ -103,6 +106,27 @@ function truncate(text: string, max: number): [string, boolean] {
   return [text.slice(0, max), true];
 }
 
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function isAccepted(s: InvestigatorSource): boolean {
+  return s.reviewState === "verified" || s.reviewState === "low_confidence";
+}
+
+function groupByHost(
+  sources: InvestigatorSource[],
+): Array<[string | null, InvestigatorSource[]]> {
+  const groups = new Map<string | null, InvestigatorSource[]>();
+  for (const s of sources) {
+    const host = s.sourceHost?.replace(/^www\./, "") ?? null;
+    groups.set(host, [...(groups.get(host) ?? []), s]);
+  }
+  return [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+}
+
+const CONFIDENCE_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
 function formatDate(ts: number): string {
   return new Date(ts * 1000).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -132,7 +156,19 @@ function useOptimisticUpdateSource(dossierId: string) {
       const previous =
         queryClient.getQueryData<InvestigatorSource[]>(sourcesKey);
       queryClient.setQueryData<InvestigatorSource[]>(sourcesKey, (old) =>
-        old ? old.map((s) => (s.id === sourceId ? { ...s, ...data } : s)) : old,
+        old
+          ? old.map((s) =>
+              s.id === sourceId
+                ? {
+                    ...s,
+                    ...data,
+                    ...(data.reviewState
+                      ? { reviewedBy: "user" as const }
+                      : {}),
+                  }
+                : s,
+            )
+          : old,
       );
       return { previous };
     },
@@ -232,6 +268,9 @@ const SourceCard: React.FC<SourceCardProps> = ({ source, dossierId }) => {
             >
               {isVerified && "✓ "}
               {reviewCfg.label}
+              {source.reviewedBy === "system" &&
+                source.reviewState !== "unreviewed" &&
+                " · auto"}
             </Badge>
           </div>
           {source.url && (
@@ -246,6 +285,14 @@ const SourceCard: React.FC<SourceCardProps> = ({ source, dossierId }) => {
                 {source.sourceHost ?? source.url}
               </span>
             </a>
+          )}
+          {source.confidenceReason && source.reviewedBy !== "user" && (
+            <p className="text-xs text-muted-foreground/80">
+              {source.confidence
+                ? `${capitalize(source.confidence)} confidence · `
+                : ""}
+              {source.confidenceReason}
+            </p>
           )}
         </div>
 
@@ -265,6 +312,19 @@ const SourceCard: React.FC<SourceCardProps> = ({ source, dossierId }) => {
             ))}
           </SelectContent>
         </Select>
+
+        {/* Quick verify */}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0 text-muted-foreground hover:text-emerald-400 disabled:opacity-30"
+          aria-label="Mark source verified"
+          title="Mark verified"
+          disabled={isVerified}
+          onClick={() => handleReviewStateChange("verified")}
+        >
+          <Check className="h-3.5 w-3.5" />
+        </Button>
 
         {/* Delete */}
         {confirmDelete ? (
@@ -292,6 +352,7 @@ const SourceCard: React.FC<SourceCardProps> = ({ source, dossierId }) => {
             variant="ghost"
             size="icon"
             className="h-7 w-7 shrink-0 text-muted-foreground hover:text-rose-400"
+            aria-label="Delete source"
             onClick={() => setConfirmDelete(true)}
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -466,6 +527,142 @@ const AddSourceDialog: React.FC<AddSourceDialogProps> = ({
 };
 
 // ---------------------------------------------------------------------------
+// Sections
+// ---------------------------------------------------------------------------
+
+const SourceSection: React.FC<{
+  title: string;
+  count: number;
+  collapsible?: boolean;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, count, collapsible = false, actions, children }) => {
+  const [open, setOpen] = useState(!collapsible);
+  const heading = (
+    <>
+      {collapsible &&
+        (open ? (
+          <ChevronDown className="h-3.5 w-3.5" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5" />
+        ))}
+      {title}
+      <span className="rounded-full bg-muted/50 px-1.5 py-0.5 text-[10px] font-normal normal-case tracking-normal">
+        {count}
+      </span>
+    </>
+  );
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          {collapsible ? (
+            <button
+              type="button"
+              className="flex items-center gap-2 uppercase tracking-widest hover:text-foreground"
+              aria-expanded={open}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {heading}
+            </button>
+          ) : (
+            <span className="flex items-center gap-2">{heading}</span>
+          )}
+        </h3>
+        {actions}
+      </div>
+      {open && children}
+    </section>
+  );
+};
+
+const PendingSection: React.FC<{
+  dossierId: string;
+  sources: InvestigatorSource[];
+}> = ({ dossierId, sources }) => {
+  const review = useReviewPendingSources();
+
+  const run = async (
+    reviewState: "verified" | "rejected",
+    host?: string | null,
+  ) => {
+    try {
+      await review.mutateAsync({ dossierId, reviewState, host });
+    } catch (err) {
+      showErrorToast(err, "Failed to update sources");
+    }
+  };
+
+  return (
+    <SourceSection
+      title="Needs review"
+      count={sources.length}
+      actions={
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={review.isPending}
+            onClick={() => void run("rejected")}
+          >
+            Reject all
+          </Button>
+          <Button
+            size="sm"
+            disabled={review.isPending}
+            onClick={() => void run("verified")}
+          >
+            <Check className="mr-1.5 h-4 w-4" />
+            Accept all
+          </Button>
+        </div>
+      }
+    >
+      <p className="text-xs text-muted-foreground">
+        These couldn't be matched to the company automatically. Accepting or
+        rejecting one also applies to the rest of its domain, now and in later
+        runs.
+      </p>
+      {groupByHost(sources).map(([host, group]) => (
+        <div key={host ?? "no-host"} className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-1">
+            <span className="text-xs font-medium">
+              {host ?? "No web address"}{" "}
+              <span className="text-muted-foreground">({group.length})</span>
+            </span>
+            {host && group.length > 1 && (
+              <div className="flex gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  disabled={review.isPending}
+                  onClick={() => void run("rejected", host)}
+                >
+                  Reject domain
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  disabled={review.isPending}
+                  onClick={() => void run("verified", host)}
+                >
+                  Accept domain
+                </Button>
+              </div>
+            )}
+          </div>
+          {group.map((src) => (
+            <SourceCard key={src.id} source={src} dossierId={dossierId} />
+          ))}
+        </div>
+      ))}
+    </SourceSection>
+  );
+};
+
+// ---------------------------------------------------------------------------
 // Public component
 // ---------------------------------------------------------------------------
 
@@ -511,15 +708,17 @@ export const SourceReviewPanel: React.FC<SourceReviewPanelProps> = ({
     );
   }
 
-  // Group by sourceType
-  const groups = sources.reduce<Record<string, InvestigatorSource[]>>(
-    (acc, src) => {
-      const key = src.sourceType;
-      if (!acc[key]) acc[key] = [];
-      acc[key].push(src);
-      return acc;
-    },
-    {},
+  const pending = sources.filter((s) => s.reviewState === "unreviewed");
+  const accepted = sources
+    .filter(isAccepted)
+    .sort(
+      (a, b) =>
+        Number(b.reviewedBy === "user") - Number(a.reviewedBy === "user") ||
+        (CONFIDENCE_RANK[a.confidence ?? ""] ?? 3) -
+          (CONFIDENCE_RANK[b.confidence ?? ""] ?? 3),
+    );
+  const dismissed = sources.filter(
+    (s) => s.reviewState === "rejected" || s.reviewState === "outdated",
   );
 
   return (
@@ -531,20 +730,34 @@ export const SourceReviewPanel: React.FC<SourceReviewPanelProps> = ({
         </Button>
       </div>
 
-      <div className="space-y-6">
-        {Object.entries(groups).map(([type, group]) => (
-          <div key={type} className="space-y-3">
-            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              {SOURCE_TYPE_LABELS[type as SourceType] ?? type}
-              <span className="rounded-full bg-muted/50 px-1.5 py-0.5 text-[10px] font-normal normal-case tracking-normal">
-                {group.length}
-              </span>
-            </h3>
-            {group.map((src) => (
+      <div className="space-y-8">
+        {pending.length > 0 && (
+          <PendingSection dossierId={dossierId} sources={pending} />
+        )}
+
+        <SourceSection title="Accepted" count={accepted.length}>
+          {accepted.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No accepted sources yet.
+            </p>
+          ) : (
+            accepted.map((src) => (
+              <SourceCard key={src.id} source={src} dossierId={dossierId} />
+            ))
+          )}
+        </SourceSection>
+
+        {dismissed.length > 0 && (
+          <SourceSection
+            title="Rejected & outdated"
+            count={dismissed.length}
+            collapsible
+          >
+            {dismissed.map((src) => (
               <SourceCard key={src.id} source={src} dossierId={dossierId} />
             ))}
-          </div>
-        ))}
+          </SourceSection>
+        )}
       </div>
 
       <AddSourceDialog

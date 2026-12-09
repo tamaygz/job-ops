@@ -14,8 +14,19 @@ vi.mock("@server/services/modelSelection", () => ({
       success: true,
       data: {
         summary: "Test summary body",
-        facts: ["Fact 1"],
-        hypotheses: ["Hypothesis 1"],
+        facts: [
+          {
+            statement: "Fact 1",
+            sources: [1],
+            quote: "A captured excerpt about the company.",
+          },
+          {
+            statement: "Unproven fact",
+            sources: [1],
+            quote: "not in any source",
+          },
+        ],
+        hypotheses: [{ statement: "Hypothesis 1", basedOn: [1] }],
       },
     }),
   }),
@@ -55,6 +66,7 @@ describe.sequential("Summaries API routes", () => {
 
   async function createDossier(
     companyName = "Summary Test Co",
+    { withReviewedSource = true } = {},
   ): Promise<string> {
     const res = await fetch(dossiersUrl(), {
       method: "POST",
@@ -62,10 +74,11 @@ describe.sequential("Summaries API routes", () => {
       body: JSON.stringify({ companyName }),
     });
     const json = (await res.json()) as { data: { id: string } };
+    if (withReviewedSource) await createSource(json.data.id);
     return json.data.id;
   }
 
-  async function _createSource(
+  async function createSource(
     dossierId: string,
     overrides: Partial<Record<string, unknown>> = {},
   ): Promise<InvestigatorSource> {
@@ -141,11 +154,13 @@ describe.sequential("Summaries API routes", () => {
     expect(s.version).toBe(1);
     expect(s.bodyMarkdown).toBe("Test summary body");
     expect(Array.isArray(s.factsJson)).toBe(true);
-    expect(s.factsJson[0]).toMatchObject({
-      statement: "Fact 1",
-      sourceIds: [],
-    });
-    expect(Array.isArray(s.hypothesesJson)).toBe(true);
+    // Proven by a verbatim quote, so it's kept with its source; the other is dropped.
+    expect(s.factsJson).toEqual([
+      { statement: "Fact 1 [1]", sourceIds: [expect.any(String)] },
+    ]);
+    expect(s.hypothesesJson).toEqual([
+      { statement: "Hypothesis 1 [1]", sourceIds: [expect.any(String)] },
+    ]);
     expect(s.reviewState).toBe("draft");
   });
 
@@ -163,6 +178,20 @@ describe.sequential("Summaries API routes", () => {
       data: InvestigatorSummary[];
     };
     expect(all).toHaveLength(2);
+  });
+
+  it("regenerate returns 422 and saves nothing when no source is reviewed", async () => {
+    const dossierId = await createDossier("Unreviewed Co", {
+      withReviewedSource: false,
+    });
+    await createSource(dossierId, { reviewState: "unreviewed" });
+    const res = await regenerate(dossierId);
+    expect(res.status).toBe(422);
+    const listRes = await fetch(dossiersUrl(`/${dossierId}/summaries`));
+    const { data: all } = (await listRes.json()) as {
+      data: InvestigatorSummary[];
+    };
+    expect(all).toHaveLength(0);
   });
 
   it("returns 400 for invalid summaryType", async () => {
@@ -191,7 +220,13 @@ describe.sequential("Summaries API routes", () => {
   // LLM failure path
   // ---------------------------------------------------------------------------
 
-  it("returns graceful summary when LLM call fails", async () => {
+  it("returns 502 and keeps the previous summary when the LLM call fails", async () => {
+    const dossierId = await createDossier("LLM Fail Co");
+    const first = await regenerate(dossierId, "people_brief");
+    const { data: good } = (await first.json()) as {
+      data: InvestigatorSummary;
+    };
+
     const { createConfiguredLlmService } = await import(
       "@server/services/modelSelection"
     );
@@ -203,12 +238,16 @@ describe.sequential("Summaries API routes", () => {
         .mockResolvedValue({ success: false, error: "LLM unavailable" }),
     });
 
-    const dossierId = await createDossier("LLM Fail Co");
     const res = await regenerate(dossierId, "people_brief");
-    expect(res.status).toBe(201);
-    const { data: s } = (await res.json()) as { data: InvestigatorSummary };
-    expect(s.bodyMarkdown).toBe("(Generation failed)");
-    expect(s.factsJson).toHaveLength(0);
+    expect(res.status).toBe(502);
+
+    const listRes = await fetch(
+      dossiersUrl(`/${dossierId}/summaries?latest=true`),
+    );
+    const { data: latest } = (await listRes.json()) as {
+      data: InvestigatorSummary[];
+    };
+    expect(latest.map((s) => s.id)).toEqual([good.id]);
   });
 
   // ---------------------------------------------------------------------------
@@ -287,6 +326,47 @@ describe.sequential("Summaries API routes", () => {
       (s) => s.summaryType === "company_brief",
     );
     expect(companyBrief?.version).toBe(2);
+  });
+
+  it("after a merge, the newest summary is latest even with a lower version", async () => {
+    const mergedAway = await createDossier("Merged Away Co");
+    const oldRes = await regenerate(mergedAway);
+    const { data: old } = (await oldRes.json()) as {
+      data: InvestigatorSummary;
+    };
+    for (const bodyMarkdown of ["Edit 1", "Edit 2"]) {
+      await fetch(dossiersUrl(`/${mergedAway}/summaries/${old.id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bodyMarkdown }),
+      });
+    }
+
+    const kept = await createDossier("Kept Co");
+    const newRes = await regenerate(kept);
+    const { data: newer } = (await newRes.json()) as {
+      data: InvestigatorSummary;
+    };
+    expect(newer.version).toBe(1);
+
+    const mergeRes = await fetch(dossiersUrl(`/${kept}/merge`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceDossierId: mergedAway, confirm: true }),
+    });
+    expect(mergeRes.status).toBe(200);
+
+    const res = await fetch(dossiersUrl(`/${kept}/summaries?latest=true`));
+    const { data: latest } = (await res.json()) as {
+      data: InvestigatorSummary[];
+    };
+    expect(latest.map((s) => s.id)).toEqual([newer.id]);
+
+    const nextRes = await regenerate(kept);
+    const { data: next } = (await nextRes.json()) as {
+      data: InvestigatorSummary;
+    };
+    expect(next.version).toBe(4);
   });
 
   // ---------------------------------------------------------------------------

@@ -333,41 +333,42 @@ export const RESEARCH_QUESTION_TEMPLATES: ResearchQuestionTemplate[] = [
     id: "person_expertise",
     label: "Main expertise",
     question:
-      "What is this person's main area of expertise and professional background?",
+      "What are the main areas of expertise and professional backgrounds of the people in this dossier?",
     scope: "people",
   },
   {
     id: "person_interview_questions",
     label: "Likely interview questions",
     question:
-      "What questions could this person ask me in an interview based on their background?",
+      "What questions could the people in this dossier ask me in an interview based on their backgrounds?",
     scope: "people",
   },
   {
     id: "person_impact",
     label: "Company impact",
     question:
-      "What impact has this person had on the company and what are their key achievements?",
+      "What impact have the people in this dossier had on the company and what are their key achievements?",
     scope: "people",
   },
   {
     id: "person_management_style",
     label: "Management style",
     question:
-      "What can be inferred about this person's management or leadership style?",
+      "What can be inferred about the management or leadership style of the people in this dossier?",
     scope: "people",
   },
   {
     id: "person_recent_activity",
     label: "Recent activity",
-    question: "What has this person been working on or talking about recently?",
+    question:
+      "What have the people in this dossier been working on or talking about recently?",
     scope: "people",
   },
   {
     id: "person_connection_points",
     label: "Connection points",
     question:
-      "What shared interests or talking points could I use to connect with this person?",
+      "What shared interests or talking points could I use to connect with the people in this dossier?",
     scope: "people",
   },
   {

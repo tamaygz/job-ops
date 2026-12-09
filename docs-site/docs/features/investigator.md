@@ -88,25 +88,43 @@ Runs are semi-automated: JobOps fetches and proposes sources; you decide what to
 
 ### Review sources
 
-After a run completes, candidate sources appear in the **Sources** panel.
+JobOps decides on its own whether each source is about the dossier's company, and only asks you when it can't tell. Every source gets a confidence level and a short reason, shown under its address in the **Sources** panel.
 
-For each source:
+| Confidence | When | Result |
+|---|---|---|
+| **High** | Company website or a subdomain of it (matched against the dossier's company URL), a linked job posting, a manual note, or a domain you accepted before | Accepted automatically |
+| **Medium** | The page address names the company (for example `linkedin.com/company/acme`), or the exact company name appears in the title or text | Accepted automatically |
+| **Low** | None of the above, or the company name is shorter than four characters | **Needs review** |
 
-- Read the excerpt.
-- Mark it **Accepted** to add it to the dossier, or **Rejected** to discard it.
-- Accepted sources become part of the permanent dossier record.
+Automatically accepted sources show **Verified · auto**. Accepted sources (verified or low confidence, automatic or yours) feed summaries, people and salary extraction. Sources waiting for review, rejected and outdated ones never do.
 
-Unreviewed sources do not affect summaries. Summary generation waits until you have reviewed the run's sources.
+The **Sources** panel lists **Needs review** first, grouped by domain, then **Accepted**, then **Rejected & outdated** (collapsed). To review:
+
+- Click the checkmark on a source to accept it, or pick another state from the dropdown.
+- Use **Accept domain** / **Reject domain** for every waiting source from one domain, or **Accept all** / **Reject all** for the whole list.
+
+A decision on a third-party domain applies to its other sources that you haven't decided yourself, and to sources that later runs find on that domain. Decisions on the company's own domain stay per page. Automatic scoring never overrides a decision you made.
+
+While sources need review, a banner at the top of the dossier says how many and links to the **Sources** panel. If the dossier has no company URL, the banner asks you to add one, since that is what lets company pages match automatically.
 
 ### Generate and read summaries
 
-Summaries are AI-generated briefs derived from the accepted sources on the dossier.
+Summaries are AI-generated briefs derived from the dossier's accepted sources (see above). Your own decisions and high-confidence sources go first, so they stay within the source limit.
 
-You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many reviewed sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations.
+Summaries are checked against their sources before they are saved:
+
+- The model is told to use only the numbered sources (and, for People Brief and Interview Angles, the people already extracted from them), to cite a source number like `[2]` after every factual sentence, and to write "Not covered by the sources." instead of filling gaps from general knowledge.
+- Any sentence or list item containing a number, date, amount, link or name that appears in none of the sources sent is removed. The brief ends with a note listing what was removed, so you can judge it yourself.
+- Each **Key Fact** must come with a quote copied word for word from a source it cites; facts without a matching quote are dropped. **Hypotheses** must name the sources they build on.
+- Citations to sources that don't exist are removed, and the brief ends with a numbered **Sources** list linking each cited source.
+
+You can tune the summary prompt globally in **Settings → Investigator**. That section controls how many sources are sent, how much of each excerpt is included, and the system prompt used for future summary generations. The system prompt sets tone and focus only: the grounding rules and output format above are always added and can't be turned off.
 
 1. In the dossier, open the **Summary** panel.
-2. Click **Regenerate Summary** to produce a fresh summary from current accepted sources.
+2. Click **Regenerate Summary** to produce a fresh summary from those sources. If the dossier has no accepted source, JobOps refuses and asks you to accept one in the **Sources** panel.
 3. Read and evaluate the output.
+
+If the AI call fails, JobOps shows an error and keeps the previous summary. During a research run, a failed summary marks the run as partially failed; the other phases' results are kept.
 
 You can also **promote a summary to job notes**: select the text you want to carry over, then use the **Promote to notes** button to choose which job should receive it as a note.
 
@@ -182,23 +200,25 @@ Research runs go through phases. Each phase uses specific providers to collect d
 | **People Scan** | ✓ | ✓ | — | ✓ |
 | **Dossier Refresh** | ✓ | ✓ | ✓ | ✓ |
 
-### Sources phase — the only non-LLM external retrieval phase
+### Sources phase
 
-The sources phase is the only non-LLM phase that makes outbound network requests. It runs up to three providers in sequence:
+The sources phase fetches pages and search results. It runs up to three providers in sequence:
 
 | Provider | ID | Retrieval mode | What it does | Timeline event |
 |---|---|---|---|---|
 | **Linked jobs** | `linked_jobs` | Internal (DB) | Reads jobs already linked to the dossier and saves their metadata as sources. No external network calls. | `source_saved` |
-| **Company site** | `company_site` | Direct HTTP fetch | Fetches the dossier's company URL plus common subpaths (`/about`, `/about-us`, `/company`, `/team`, `/careers`, `/jobs`, `/contact`). Extracts page text and saves as sources. | `url_fetched` per page, then `source_saved` |
+| **Company site** | `company_site` | Direct HTTP fetch | Fetches the dossier's company URL plus common subpaths (`/about`, `/about-us`, `/company`, `/team`, `/our-team`, `/about/team`, `/about-us/team`, `/people`, `/leadership`, `/management`, `/careers`, `/jobs`, `/contact`, `/impressum`, `/imprint`), four at a time. Up to 6 more same-host pages linked from the homepage or `/about` are fetched when their path or link text looks like a people page (team, leadership, management, people, about, founders, imprint, our story). Extracts page text (up to 20,000 characters per page) and saves as sources. | `url_fetched` per page, then `source_saved` |
 | **Web search** | `web_search` | Web search APIs | Queries external search providers (Bing, Brave, SearXNG) for the company name. Saves search result snippets as sources. | `search_queried` with per-provider outcomes, then `source_saved` per result |
 
 All three are enabled by default. You can change which providers run in **Settings → Investigator → Source providers**.
 
-### People phase (internal only)
+### People phase
 
-Parses already-saved source text for people names and titles. No external network calls. Uses:
+Finds people named in the dossier's sources. AI extraction is the default; the regex extractor is only a fallback. All three providers are enabled by default (setting `investigatorPeopleProviders`, default `["web_search_people", "ai_extract", "source_text"]`); change the setting to pick which run. Installs that still had the old regex-only default (`["source_text"]`) are moved to the new default once on upgrade; any other choice is kept. They run in this order:
 
-- **Source text extraction** (`source_text`): regex-based extraction of person candidates from source excerpts.
+- **People web search** (`web_search_people`): runs three queries through your configured web search providers — `site:linkedin.com/in "<company>"`, `"<company>" (CEO OR founder OR "managing director" OR CTO OR "head of")` and `"<company>" (recruiter OR "talent acquisition" OR "hiring manager")` — and saves each result (title and snippet) as a source; LinkedIn results are saved as public profiles. Each query writes a `search_queried` event. Skipped when no search provider is configured.
+- **AI people extraction** (`ai_extract`): sends the company name and source titles, URLs and excerpts (including unreviewed sources) to your configured LLM provider and asks for the individual people affiliated with the company that the sources name, with their role, a person type and the number of the source that names them. A person is saved only if their name appears in the excerpt of the cited source, so invented names are dropped. Sources marked Rejected are never sent. Company site pages and public profiles go first; at most 3 LLM calls of about 40,000 characters of excerpts each are made per run, and anything beyond that is not sent. Up to 25 people are saved per run, linked to the cited source, with the matching quote in their notes.
+- **Source text extraction** (`source_text`): the fallback when AI extraction is not enabled, no LLM is configured, or every AI call fails. When AI extraction succeeds it is skipped. When it runs after a failed AI extraction and succeeds, the AI failure is shown as a progress message and does not mark the run as partially failed. Regex-based extraction of person candidates from source excerpts. It reads "Name - Title" and "Title Name" phrases and team-card layouts where a name line is followed by a title line. Legal-notice lines such as "Geschäftsführer: Max Mustermann", "Geschäftsführung: A, B", "Vertreten durch: …" and "Managing Director: …" become people with the title Geschäftsführer or Managing Director. Company site pages keep their block structure (headings, paragraphs, list items become separate lines), and schema.org JSON-LD `Person` entries (including an organization's founders and employees) are added to the excerpt as "Name - Title" lines.
 
 ### Salary phase (internal only)
 
@@ -209,7 +229,7 @@ Extracts salary data from existing sources. No external network calls. Uses:
 
 ### Summary phase (LLM call)
 
-Generates AI summaries from accepted sources. Sends source excerpts to your configured LLM provider. No web search or scraping. Summary types depend on run kind:
+Generates AI summaries from accepted sources, whether JobOps accepted them automatically or you did. Sends source excerpts to your configured LLM provider. People Brief and Interview Angles also send the name, title and type of up to 50 people in the dossier, recruiters and hiring managers first; Company Brief sends no people. No web search or scraping. Summary types depend on run kind:
 
 - Company Brief → `company_brief`, `interview_angles`
 - People Scan → `people_brief`
@@ -302,7 +322,7 @@ If you created dossiers at different points under slightly different company nam
 
 ### Summary does not reflect recent sources
 
-Summaries are generated from accepted sources only. If you recently accepted new sources, regenerate the summary.
+Sources waiting for review don't reach summaries until you accept them. If you recently marked new sources, regenerate the summary.
 
 **Fix:** Open the Summary panel and click **Regenerate Summary**.
 
