@@ -191,6 +191,8 @@ async function resolveHostedLlmRuntimeSettings(
     apiKey: resolveLlmApiKey({
       purposeApiKey: isLlmPurpose(purpose) ? purposeApiKeys[purpose] : null,
       storedApiKey: overrides.llmApiKey,
+      openRouterAuth: overrides.llmOpenRouterAuth,
+      openRouterOAuthKey: overrides.llmOpenRouterOAuthKey,
       provider,
       allowEnvironmentCredentials: false,
     }),
@@ -249,6 +251,8 @@ export async function resolveLlmRuntimeSettings(
     apiKey: resolveLlmApiKey({
       purposeApiKey,
       storedApiKey: overrides?.llmApiKey,
+      openRouterAuth: overrides?.llmOpenRouterAuth,
+      openRouterOAuthKey: overrides?.llmOpenRouterOAuthKey,
       provider,
     }),
     allowEnvironmentCredentials: true,

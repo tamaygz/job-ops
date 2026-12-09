@@ -13,7 +13,7 @@ import {
   logger,
   subscribeToLogStream,
 } from "@infra/logger";
-import { getRequestId, isSystemAdmin } from "@infra/request-context";
+import { getRequestId, getUserId, isSystemAdmin } from "@infra/request-context";
 import { setupSse, startSseHeartbeat, writeSseData } from "@infra/sse";
 import { getJobOpsAppConfig } from "@server/config/app-mode";
 import { isDemoMode, sendDemoBlocked } from "@server/config/demo";
@@ -31,6 +31,10 @@ import {
 } from "@server/services/llm/codex/login";
 import { resolveLlmApiKey } from "@server/services/llm/credentials";
 import { isHostedLocalProvider } from "@server/services/llm/hosted-policy";
+import {
+  completeOpenRouterOAuth,
+  startOpenRouterOAuth,
+} from "@server/services/llm/openrouter-oauth";
 import { LlmService } from "@server/services/llm/service";
 import { clearProfileCache } from "@server/services/profile";
 import {
@@ -251,13 +255,21 @@ async function resolveLlmConfig(input: {
   baseUrl: string | undefined;
 }> {
   const hostedMode = getJobOpsAppConfig().appMode === "hosted";
-  const [storedApiKey, storedProvider, storedBaseUrl, storedPurposeApiKeys] =
-    await Promise.all([
-      getSetting("llmApiKey"),
-      getSetting("llmProvider"),
-      getSetting("llmBaseUrl"),
-      getSetting("llmPurposeApiKeys"),
-    ]);
+  const [
+    storedApiKey,
+    storedProvider,
+    storedBaseUrl,
+    storedPurposeApiKeys,
+    storedOpenRouterAuth,
+    storedOpenRouterOAuthKey,
+  ] = await Promise.all([
+    getSetting("llmApiKey"),
+    getSetting("llmProvider"),
+    getSetting("llmBaseUrl"),
+    getSetting("llmPurposeApiKeys"),
+    getSetting("llmOpenRouterAuth"),
+    getSetting("llmOpenRouterOAuthKey"),
+  ]);
   const purposeApiKeys =
     settingsRegistry.llmPurposeApiKeys.parse(
       storedPurposeApiKeys ?? undefined,
@@ -309,6 +321,8 @@ async function resolveLlmConfig(input: {
     provider,
     apiKey: resolveLlmApiKey({
       storedApiKey: input.apiKey ?? storedApiKey,
+      openRouterAuth: input.apiKey ? null : storedOpenRouterAuth,
+      openRouterOAuthKey: storedOpenRouterOAuthKey,
       purposeApiKey: storedPurposeApiKey,
       provider,
       allowEnvironmentCredentials: !hostedMode,
@@ -771,5 +785,109 @@ settingsRouter.get(
     } catch (error) {
       failRxResume(res, error);
     }
+  }),
+);
+
+/**
+ * OpenRouter OAuth (PKCE): the browser is sent to OpenRouter, comes back to
+ * the app's callback page with a code, and the server swaps it for a key that
+ * is stored like any other API key. The verifier and key never reach the browser.
+ */
+settingsRouter.post(
+  "/openrouter-oauth/start",
+  asyncRoute(async (req: Request, res: Response) => {
+    if (isDemoMode()) {
+      return sendDemoBlocked(
+        res,
+        "Connecting OpenRouter is disabled in the public demo.",
+        { route: "POST /api/settings/openrouter-oauth/start" },
+      );
+    }
+    await assertLlmSettingsEditable();
+    const userId = getUserId();
+    if (!userId) throw unauthorized("Sign in to connect OpenRouter");
+    const { origin, returnTo } = (req.body ?? {}) as {
+      origin?: unknown;
+      returnTo?: unknown;
+    };
+    if (typeof origin !== "string") throw badRequest("origin is required");
+    ok(
+      res,
+      await startOpenRouterOAuth({
+        userId,
+        origin,
+        returnTo: typeof returnTo === "string" ? returnTo : null,
+      }),
+    );
+  }),
+);
+
+settingsRouter.post(
+  "/openrouter-oauth/complete",
+  asyncRoute(async (req: Request, res: Response) => {
+    if (isDemoMode()) {
+      return sendDemoBlocked(
+        res,
+        "Connecting OpenRouter is disabled in the public demo.",
+        { route: "POST /api/settings/openrouter-oauth/complete" },
+      );
+    }
+    await assertLlmSettingsEditable();
+    const userId = getUserId();
+    if (!userId) throw unauthorized("Sign in to connect OpenRouter");
+    const { code, state } = (req.body ?? {}) as {
+      code?: unknown;
+      state?: unknown;
+    };
+    if (typeof code !== "string" || !code || typeof state !== "string") {
+      throw badRequest("code and state are required");
+    }
+    const { key, returnTo } = await completeOpenRouterOAuth({
+      userId,
+      code,
+      state,
+    });
+
+    const currentProvider =
+      settingsRegistry.llmProvider.parse(
+        (await getSetting("llmProvider")) ?? undefined,
+      ) ??
+      (getJobOpsAppConfig().appMode === "hosted"
+        ? "openrouter"
+        : settingsRegistry.llmProvider.default());
+    // Models are provider-specific, as in the Settings page provider switch.
+    const resetModels =
+      currentProvider === "openrouter"
+        ? {}
+        : {
+            model: null,
+            modelScorer: null,
+            modelTailoring: null,
+            modelProjectSelection: null,
+            llmPurposeOverrides: Object.fromEntries(
+              Object.entries(
+                settingsRegistry.llmPurposeOverrides.parse(
+                  (await getSetting("llmPurposeOverrides")) ?? undefined,
+                ) ?? {},
+              ).filter(([, override]) => Boolean(override?.provider)),
+            ),
+          };
+    // Same permission check as PATCH /api/settings, so there is one policy.
+    const { input, refused } = await authorizeSettingsUpdate({
+      llmProvider: "openrouter",
+      llmOpenRouterAuth: "oauth",
+      llmOpenRouterOAuthKey: key,
+      ...resetModels,
+    });
+    if (refused.length > 0) {
+      throw forbidden(
+        `Only a system admin can change these settings: ${refused.join(", ")}`,
+      );
+    }
+    await applySettingsUpdates(input);
+    logger.info("OpenRouter connected via OAuth", {
+      requestId: getRequestId() ?? null,
+    });
+    ok(res, { returnTo, settings: await getEffectiveSettings() });
   }),
 );

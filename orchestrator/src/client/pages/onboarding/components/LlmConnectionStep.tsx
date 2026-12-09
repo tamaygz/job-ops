@@ -4,7 +4,9 @@ import {
   getLlmProviderConfig,
   type LlmProviderId,
 } from "@client/pages/settings/utils";
+import type { OpenRouterAuth } from "@shared/types";
 import type React from "react";
+import { useState } from "react";
 import type { ValidationState } from "../types";
 import { InlineValidation } from "./InlineValidation";
 
@@ -20,6 +22,8 @@ export const LlmConnectionStep: React.FC<{
   savedProvider: string | null | undefined;
   selectedProvider: LlmProviderId;
   validation: ValidationState;
+  oauthKeyHint?: string | null;
+  savedOpenRouterAuth?: OpenRouterAuth | null;
   onApiKeyChange: (value: string) => void;
   onBaseUrlChange: (value: string) => void;
   onCodexAuthStatusChange?: (
@@ -34,6 +38,8 @@ export const LlmConnectionStep: React.FC<{
   effectiveModel,
   isBusy,
   llmKeyHint,
+  oauthKeyHint,
+  savedOpenRouterAuth,
   model,
   savedBaseUrl,
   savedProvider,
@@ -52,6 +58,20 @@ export const LlmConnectionStep: React.FC<{
       ? { ...validation, checked: false, message: null }
       : validation;
 
+  // Onboarding saves the key itself; this only remembers which entry is chosen.
+  // The saved choice applies until the user picks one, e.g. after the OAuth redirect.
+  const [localOpenRouterAuth, setOpenRouterAuth] =
+    useState<OpenRouterAuth | null>(null);
+  const openRouterAuth = localOpenRouterAuth ?? savedOpenRouterAuth ?? null;
+  const connectedLabel =
+    selectedProvider === "openrouter"
+      ? `Connected to ${providerConfig.label} (${
+          openRouterAuth === "oauth" || (!openRouterAuth && !llmKeyHint)
+            ? "OAuth, default"
+            : "apikey"
+        })`
+      : `${providerConfig.label} connection verified.`;
+
   return (
     <div data-onboarding-target="model-form">
       <LlmModelConfiguration
@@ -63,6 +83,11 @@ export const LlmConnectionStep: React.FC<{
         apiKeyHint={llmKeyHint}
         effectiveModel={effectiveModel}
         defaultModel={defaultModel}
+        openRouterAuth={{
+          value: openRouterAuth,
+          onChange: setOpenRouterAuth,
+          oauthKeyHint,
+        }}
         provider={{
           value: selectedProvider,
           onChange: onProviderChange,
@@ -82,7 +107,7 @@ export const LlmConnectionStep: React.FC<{
         validationSlot={
           <InlineValidation
             state={displayValidation}
-            successMessage={`${providerConfig.label} connection verified.`}
+            successMessage={connectedLabel}
           />
         }
         onCodexAuthStatusChange={onCodexAuthStatusChange}

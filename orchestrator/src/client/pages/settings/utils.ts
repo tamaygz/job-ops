@@ -58,7 +58,7 @@ export const LLM_MODEL_SUGGESTION_PROVIDERS = [
 export const LLM_PROVIDER_LABELS: Record<LlmProviderId, string> = {
   atlascloud: "Atlas Cloud",
   litellm: "LiteLLM",
-  openrouter: "OpenRouter",
+  openrouter: "OpenRouter (apikey)",
   orcarouter: "OrcaRouter",
   requesty: "Requesty",
   api_route: "API Route",

@@ -15,6 +15,8 @@ import {
   type LlmProviderId,
   type LlmPurposeApiKeys,
   type LlmPurposeOverrides,
+  OPENROUTER_AUTH_VALUES,
+  type OpenRouterAuth,
   PDF_PAPER_SIZE_VALUES,
   PDF_RENDERER_VALUES,
   type PdfPaperSize,
@@ -87,6 +89,8 @@ function normalizeLlmProviderOrNull(raw: string | undefined): string | null {
 }
 
 export const DEFAULT_GEMINI_MODEL = "google/gemini-3-flash-preview";
+/** OpenRouter's free-model router, so a new key works without credits. */
+export const DEFAULT_OPENROUTER_MODEL = "openrouter/free";
 export const DEFAULT_ATLAS_CLOUD_MODEL = "deepseek-ai/deepseek-v3.2";
 export const DEFAULT_API_ROUTE_MODEL = "gpt-6.1-sol";
 export const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
@@ -149,6 +153,10 @@ export function getDefaultModelForProvider(
 
   if (normalizedProvider === "openai") {
     return DEFAULT_OPENAI_MODEL;
+  }
+
+  if (normalizedProvider === "openrouter") {
+    return DEFAULT_OPENROUTER_MODEL;
   }
 
   if (normalizedProvider === "anthropic") {
@@ -427,6 +435,20 @@ export const settingsRegistry = {
         : "openrouter",
     parse: normalizeLlmProviderOrNull,
     serialize: (value: string | null | undefined): string | null =>
+      value ?? null,
+  },
+  /** How the OpenRouter key was obtained; only picks which provider entry the UI shows. */
+  llmOpenRouterAuth: {
+    kind: "typed" as const,
+    scope: "user" as const,
+    editableBy: "self" as const,
+    schema: z.enum(OPENROUTER_AUTH_VALUES).nullable(),
+    default: (): OpenRouterAuth | null => null,
+    parse: (raw: string | undefined): OpenRouterAuth | null =>
+      (OPENROUTER_AUTH_VALUES as readonly string[]).includes(raw ?? "")
+        ? (raw as OpenRouterAuth)
+        : null,
+    serialize: (value: OpenRouterAuth | null | undefined): string | null =>
       value ?? null,
   },
   llmBaseUrl: {
@@ -1359,6 +1381,13 @@ export const settingsRegistry = {
     scope: "user" as const,
     editableBy: "self" as const,
     envKey: "LLM_API_KEY",
+    schema: z.string().trim().max(2000),
+  },
+  /** Key issued by the OpenRouter OAuth flow; only ever resolved for OpenRouter. */
+  llmOpenRouterOAuthKey: {
+    kind: "secret" as const,
+    scope: "user" as const,
+    editableBy: "self" as const,
     schema: z.string().trim().max(2000),
   },
   llmPurposeApiKeys: {

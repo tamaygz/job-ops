@@ -340,6 +340,8 @@ export function useOnboardingFlow({ allowSelfHosted = true } = {}) {
     importingResumeFileName,
     isRxResumeSelfHosted,
     llmKeyHint: settings?.llmApiKeyHint ?? null,
+    llmOpenRouterOAuthKeyHint: settings?.llmOpenRouterOAuthKeyHint ?? null,
+    savedOpenRouterAuth: settings?.llmOpenRouterAuth?.value ?? null,
     resumeSetupMode,
     rxresumeApiKeyHint: settings?.rxresumeApiKeyHint,
     selectedProvider,

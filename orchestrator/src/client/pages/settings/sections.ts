@@ -240,6 +240,7 @@ export const SECTION_FIELD_MAP: Record<
   billing: [],
   model: [
     "llmProvider",
+    "llmOpenRouterAuth",
     "llmBaseUrl",
     "llmApiKey",
     "llmPurposeOverrides",

@@ -95,10 +95,18 @@ export async function validateLlm(options: {
   baseUrl?: string | null;
 }): Promise<ValidationResponse> {
   const hostedMode = getJobOpsAppStatus().appMode === "hosted";
-  const [storedApiKey, storedProvider, storedBaseUrl] = await Promise.all([
+  const [
+    storedApiKey,
+    storedProvider,
+    storedBaseUrl,
+    storedOpenRouterAuth,
+    storedOpenRouterOAuthKey,
+  ] = await Promise.all([
     getSetting("llmApiKey"),
     getSetting("llmProvider"),
     getSetting("llmBaseUrl"),
+    getSetting("llmOpenRouterAuth"),
+    getSetting("llmOpenRouterOAuthKey"),
   ]);
 
   const normalizedProvider = normalizeLlmProviderValue(
@@ -132,6 +140,8 @@ export async function validateLlm(options: {
     : storedBaseUrl?.trim();
   const resolvedApiKey = resolveLlmApiKey({
     storedApiKey: options.apiKey ?? storedApiKey,
+    openRouterAuth: options.apiKey ? null : storedOpenRouterAuth,
+    openRouterOAuthKey: storedOpenRouterOAuthKey,
     provider: normalizedProvider,
     allowEnvironmentCredentials: !hostedMode,
   });

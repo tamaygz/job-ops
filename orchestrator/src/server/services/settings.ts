@@ -186,6 +186,7 @@ export async function getEffectiveSettings(): Promise<AppSettings> {
       "llmProvider",
       "llmBaseUrl",
       "llmApiKey",
+      "llmOpenRouterOAuthKey",
       "llmPurposeOverrides",
       "llmPurposeApiKeys",
       "model",
@@ -266,9 +267,13 @@ export async function getEffectiveSettings(): Promise<AppSettings> {
     ...envSettings,
     editableKeys: await getEditableSettingKeys(),
     llmPurposeApiKeyHints: readPurposeApiKeyHints(overrides),
+    llmOpenRouterOAuthKeyHint: overrides.llmOpenRouterOAuthKey?.trim()
+      ? overrides.llmOpenRouterOAuthKey.trim().slice(0, 4)
+      : null,
   };
   if (hostedMode && allowPlatformLlm) {
     result.llmApiKeyHint = null;
+    result.llmOpenRouterOAuthKeyHint = null;
     result.llmPurposeApiKeyHints = {};
   }
 

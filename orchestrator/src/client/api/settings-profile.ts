@@ -316,6 +316,26 @@ export async function updateSettings(
   });
 }
 
+export async function startOpenRouterOAuth(input: {
+  origin: string;
+  returnTo?: string;
+}): Promise<{ authUrl: string }> {
+  return fetchApi<{ authUrl: string }>("/settings/openrouter-oauth/start", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function completeOpenRouterOAuth(input: {
+  code: string;
+  state: string;
+}): Promise<{ returnTo: string; settings: AppSettings }> {
+  return fetchApi<{ returnTo: string; settings: AppSettings }>(
+    "/settings/openrouter-oauth/complete",
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
 export async function getRxResumes(): Promise<{ id: string; name: string }[]> {
   const data = await fetchApi<{ resumes: { id: string; name: string }[] }>(
     `/settings/rx-resumes`,

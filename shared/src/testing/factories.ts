@@ -141,6 +141,7 @@ export const createAppSettings = (
   modelTailoring: { value: "gpt-4o", override: null },
   modelProjectSelection: { value: "gpt-4o", override: null },
   llmProvider: { value: "openai", default: "openai", override: null },
+  llmOpenRouterAuth: { value: null, default: null, override: null },
   llmBaseUrl: {
     value: "https://api.openai.com",
     default: "https://api.openai.com",
@@ -303,6 +304,7 @@ export const createAppSettings = (
   chatStyleSummaryMaxWords: { value: null, default: null, override: null },
   chatStyleMaxKeywordsPerSkill: { value: null, default: null, override: null },
   llmApiKeyHint: null,
+  llmOpenRouterOAuthKeyHint: null,
   llmPurposeApiKeyHints: {},
   rxresumeApiKeyHint: null,
   rxresumeUrl: null,

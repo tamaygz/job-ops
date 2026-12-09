@@ -18,8 +18,10 @@ export const LLM_SETTING_KEYS: Array<keyof UpdateSettingsInput> = [
   "modelTailoring",
   "modelProjectSelection",
   "llmProvider",
+  "llmOpenRouterAuth",
   "llmBaseUrl",
   "llmApiKey",
+  "llmOpenRouterOAuthKey",
   "llmPurposeOverrides",
   "llmPurposeApiKeys",
 ];

@@ -86,6 +86,7 @@ const DEFAULT_FORM_VALUES: UpdateSettingsInput = {
   modelTailoring: "",
   modelProjectSelection: "",
   llmProvider: null,
+  llmOpenRouterAuth: null,
   llmBaseUrl: "",
   llmApiKey: "",
   llmPurposeOverrides: {},
@@ -209,6 +210,7 @@ const NULL_SETTINGS_PAYLOAD: UpdateSettingsInput = {
   modelTailoring: null,
   modelProjectSelection: null,
   llmProvider: null,
+  llmOpenRouterAuth: null,
   llmBaseUrl: null,
   llmApiKey: null,
   llmPurposeOverrides: null,
@@ -279,6 +281,7 @@ function getResetSettingsPayload(
   delete payload.modelTailoring;
   delete payload.modelProjectSelection;
   delete payload.llmProvider;
+  delete payload.llmOpenRouterAuth;
   delete payload.llmBaseUrl;
   delete payload.llmApiKey;
   delete payload.llmPurposeOverrides;
@@ -294,6 +297,7 @@ const mapSettingsToForm = (data: AppSettings): UpdateSettingsInput => ({
   llmProvider: normalizeLlmProviderValue(
     data.llmProvider.override ?? data.llmProvider.value,
   ),
+  llmOpenRouterAuth: data.llmOpenRouterAuth?.override ?? null,
   llmBaseUrl: data.llmBaseUrl.override ?? "",
   llmApiKey: "",
   llmPurposeOverrides: mapPurposeOverridesToForm(data),
@@ -484,8 +488,10 @@ const getDerivedSettings = (settings: AppSettings | null) => {
       tailoring: settings?.modelTailoring?.value ?? "",
       projectSelection: settings?.modelProjectSelection?.value ?? "",
       llmProvider: settings?.llmProvider?.value ?? "",
+      llmOpenRouterAuth: settings?.llmOpenRouterAuth?.value ?? null,
       llmBaseUrl: settings?.llmBaseUrl?.value ?? "",
       llmApiKeyHint: settings?.llmApiKeyHint ?? null,
+      llmOpenRouterOAuthKeyHint: settings?.llmOpenRouterOAuthKeyHint ?? null,
       llmPurposeOverrides: settings?.llmPurposeOverrides?.value ?? {},
       llmPurposeApiKeyHints: settings?.llmPurposeApiKeyHints ?? {},
     },
@@ -1083,6 +1089,10 @@ export const SettingsPage: React.FC = () => {
 
       if (canEditLlmSettings && dirtyFields.llmProvider) {
         envPayload.llmProvider = data.llmProvider ?? null;
+      }
+
+      if (canEditLlmSettings && dirtyFields.llmOpenRouterAuth) {
+        envPayload.llmOpenRouterAuth = data.llmOpenRouterAuth ?? null;
       }
 
       if (canEditLlmSettings && dirtyFields.llmBaseUrl) {
