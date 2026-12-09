@@ -852,12 +852,19 @@ settingsRouter.post(
             modelTailoring: null,
             modelProjectSelection: null,
           };
-    await applySettingsUpdates({
+    // Same permission check as PATCH /api/settings, so there is one policy.
+    const { input, refused } = await authorizeSettingsUpdate({
       llmProvider: "openrouter",
       llmOpenRouterAuth: "oauth",
       llmApiKey: key,
       ...resetModels,
     });
+    if (refused.length > 0) {
+      throw forbidden(
+        `Only a system admin can change these settings: ${refused.join(", ")}`,
+      );
+    }
+    await applySettingsUpdates(input);
     logger.info("OpenRouter connected via OAuth", {
       requestId: getRequestId() ?? null,
     });

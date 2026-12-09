@@ -796,6 +796,69 @@ describe.sequential("Settings API routes", () => {
     expect(endpointRes.status).toBe(403);
   });
 
+  it("lets a non-admin connect OpenRouter via OAuth, but only their own flow", async () => {
+    await stopServer({ server, closeDb, tempDir });
+    ({ server, baseUrl, closeDb, tempDir } = await startServer({
+      env: AUTH_ENV,
+    }));
+    const adminToken = await login(baseUrl, "admin", "secret");
+    for (const username of ["regular", "other"]) {
+      const created = await fetch(`${baseUrl}/api/workspaces/users`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ username, password: `${username}-secret` }),
+      });
+      expect(created.status).toBe(201);
+    }
+    const regularToken = await login(baseUrl, "regular", "regular-secret");
+    const otherToken = await login(baseUrl, "other", "other-secret");
+    const realFetch = globalThis.fetch;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) =>
+        String(input).startsWith("https://openrouter.ai/")
+          ? Promise.resolve(
+              new Response(JSON.stringify({ key: "sk-or-v1-regular" }), {
+                status: 200,
+              }),
+            )
+          : realFetch(input, init),
+      );
+    const post = (token: string, path: string, body: unknown) =>
+      fetch(`${baseUrl}/api/settings/openrouter-oauth/${path}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    try {
+      const startRes = await post(regularToken, "start", {
+        origin: "https://jobs.example.com",
+      });
+      expect(startRes.status).toBe(200);
+      const state = new URL(
+        (await startRes.json()).data.authUrl,
+      ).searchParams.get("state");
+
+      // Another user cannot complete someone else's flow.
+      const stolen = await post(otherToken, "complete", { code: "c", state });
+      expect(stolen.status).toBe(403);
+
+      const done = await post(regularToken, "complete", { code: "c", state });
+      const doneBody = await done.json();
+      expect(done.status).toBe(200);
+      expect(doneBody.data.settings.llmOpenRouterAuth.value).toBe("oauth");
+      expect(doneBody.data.settings.llmApiKeyHint).toBe("sk-o");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("connects OpenRouter via OAuth and stores the issued key", async () => {
     const realFetch = globalThis.fetch;
     const fetchSpy = vi
