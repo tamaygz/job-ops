@@ -841,7 +841,10 @@ settingsRouter.post(
     const currentProvider =
       settingsRegistry.llmProvider.parse(
         (await getSetting("llmProvider")) ?? undefined,
-      ) ?? settingsRegistry.llmProvider.default();
+      ) ??
+      (getJobOpsAppConfig().appMode === "hosted"
+        ? "openrouter"
+        : settingsRegistry.llmProvider.default());
     // Models are provider-specific, as in the Settings page provider switch.
     const resetModels =
       currentProvider === "openrouter"
