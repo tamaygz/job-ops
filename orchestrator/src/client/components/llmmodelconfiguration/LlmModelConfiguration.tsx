@@ -225,6 +225,9 @@ export function LlmModelConfiguration({
     selectedProvider === "openrouter" && openRouterMode === "oauth";
   const handleProviderSelect = (value: string) => {
     if (value === OPENROUTER_OAUTH_OPTION || value === "openrouter") {
+      if (value === OPENROUTER_OAUTH_OPTION && apiKey.value) {
+        apiKey.onChange("");
+      }
       openRouterAuth?.onChange(
         value === OPENROUTER_OAUTH_OPTION ? "oauth" : "apikey",
       );
