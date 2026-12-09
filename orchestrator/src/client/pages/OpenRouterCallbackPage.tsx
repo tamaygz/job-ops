@@ -15,17 +15,27 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+const CALLBACK_STORAGE_KEY = "openrouterOAuthCallback";
 let capturedCallbackSearch = "";
 
 /**
- * OpenRouter returns the authorization code in the query string, and
- * index.html loads analytics beacons that read the URL, so the code leaves the
- * address bar first. The snapshot lives outside React state because StrictMode
- * renders twice and the second pass would see an already-stripped URL.
+ * OpenRouter returns the authorization code in the query string. index.html
+ * moves it to sessionStorage before the analytics scripts load; this reads it
+ * from there (or from the URL if that script did not run) and clears both. The
+ * snapshot lives outside React state because StrictMode renders twice.
  */
 function takeCallbackSearch(): string {
   if (typeof window === "undefined") return "";
   const { pathname, search } = window.location;
+  try {
+    const stored = window.sessionStorage.getItem(CALLBACK_STORAGE_KEY);
+    if (stored) {
+      capturedCallbackSearch = stored;
+      window.sessionStorage.removeItem(CALLBACK_STORAGE_KEY);
+    }
+  } catch {
+    // Storage can be unavailable; the URL fallback below still applies.
+  }
   if (search) {
     capturedCallbackSearch = search;
     window.history.replaceState(null, "", pathname);

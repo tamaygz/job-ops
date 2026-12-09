@@ -6,6 +6,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Job Ops Orchestrator - Manage your job applications intelligently" />
     <title>Job Ops | Orchestrator</title>
+    <meta name="referrer" content="same-origin" />
+    <script>
+      // The OpenRouter callback URL carries a one-time code. Move it out of the
+      // address bar before the analytics scripts below can read it.
+      (() => {
+        if (window.location.pathname !== "/oauth/openrouter/callback") return;
+        try {
+          if (window.location.search) {
+            sessionStorage.setItem(
+              "openrouterOAuthCallback",
+              window.location.search,
+            );
+          }
+          window.history.replaceState(null, "", window.location.pathname);
+        } catch (_error) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <script

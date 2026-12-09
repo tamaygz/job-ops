@@ -89,6 +89,8 @@ type LlmModelConfigurationProps = {
   openRouterAuth?: {
     value: OpenRouterAuth | null;
     onChange: (value: OpenRouterAuth) => void;
+    /** Masked hint of the saved OAuth-issued key; set only after OAuth connect. */
+    oauthKeyHint?: string | null;
   };
   validationSlot?: React.ReactNode;
   onCodexAuthStatusChange?: React.ComponentProps<
@@ -136,8 +138,14 @@ export function LlmModelConfiguration({
   const deferredApiKey = useDeferredValue(apiKey.value);
   const supportsModelSuggestions =
     supportsLlmModelSuggestions(selectedProvider);
+  const openRouterOAuthSelected =
+    selectedProvider === "openrouter" &&
+    (openRouterAuth?.value ?? (apiKeyHint ? "apikey" : "oauth")) === "oauth";
   const hasAvailableApiKey = providerConfig.requiresApiKey
-    ? Boolean(deferredApiKey.trim() || apiKeyHint)
+    ? Boolean(
+        deferredApiKey.trim() ||
+          (openRouterOAuthSelected ? openRouterAuth?.oauthKeyHint : apiKeyHint),
+      )
     : true;
   const providerDefaultModel = getDefaultModelForProvider(
     selectedProvider,
@@ -219,10 +227,7 @@ export function LlmModelConfiguration({
   };
 
   // No stored choice: a user who already saved a key keeps the API key entry.
-  const openRouterMode =
-    openRouterAuth?.value ?? (apiKeyHint ? "apikey" : "oauth");
-  const isOpenRouterOAuth =
-    selectedProvider === "openrouter" && openRouterMode === "oauth";
+  const isOpenRouterOAuth = openRouterOAuthSelected;
   const handleProviderSelect = (value: string) => {
     if (value === OPENROUTER_OAUTH_OPTION || value === "openrouter") {
       if (value === OPENROUTER_OAUTH_OPTION && apiKey.value) {
@@ -405,7 +410,7 @@ export function LlmModelConfiguration({
             {isOpenRouterOAuth ? (
               <OpenRouterOAuthPanel
                 disabled={disabled}
-                apiKeyHint={apiKeyHint}
+                oauthKeyHint={openRouterAuth?.oauthKeyHint}
               />
             ) : showApiKey ? (
               <SettingsInput

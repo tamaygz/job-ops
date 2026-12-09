@@ -21,6 +21,7 @@ export const LLM_SETTING_KEYS: Array<keyof UpdateSettingsInput> = [
   "llmOpenRouterAuth",
   "llmBaseUrl",
   "llmApiKey",
+  "llmOpenRouterOAuthKey",
   "llmPurposeOverrides",
   "llmPurposeApiKeys",
 ];

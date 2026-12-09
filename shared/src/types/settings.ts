@@ -350,6 +350,7 @@ export interface AppSettings {
 
   // Secret hints:
   llmApiKeyHint: string | null;
+  llmOpenRouterOAuthKeyHint: string | null;
   llmPurposeApiKeyHints: LlmPurposeApiKeyHints;
   rxresumeApiKeyHint: string | null;
   ukvisajobsPasswordHint: string | null;

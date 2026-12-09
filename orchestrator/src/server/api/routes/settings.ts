@@ -255,13 +255,21 @@ async function resolveLlmConfig(input: {
   baseUrl: string | undefined;
 }> {
   const hostedMode = getJobOpsAppConfig().appMode === "hosted";
-  const [storedApiKey, storedProvider, storedBaseUrl, storedPurposeApiKeys] =
-    await Promise.all([
-      getSetting("llmApiKey"),
-      getSetting("llmProvider"),
-      getSetting("llmBaseUrl"),
-      getSetting("llmPurposeApiKeys"),
-    ]);
+  const [
+    storedApiKey,
+    storedProvider,
+    storedBaseUrl,
+    storedPurposeApiKeys,
+    storedOpenRouterAuth,
+    storedOpenRouterOAuthKey,
+  ] = await Promise.all([
+    getSetting("llmApiKey"),
+    getSetting("llmProvider"),
+    getSetting("llmBaseUrl"),
+    getSetting("llmPurposeApiKeys"),
+    getSetting("llmOpenRouterAuth"),
+    getSetting("llmOpenRouterOAuthKey"),
+  ]);
   const purposeApiKeys =
     settingsRegistry.llmPurposeApiKeys.parse(
       storedPurposeApiKeys ?? undefined,
@@ -313,6 +321,8 @@ async function resolveLlmConfig(input: {
     provider,
     apiKey: resolveLlmApiKey({
       storedApiKey: input.apiKey ?? storedApiKey,
+      openRouterAuth: input.apiKey ? null : storedOpenRouterAuth,
+      openRouterOAuthKey: storedOpenRouterOAuthKey,
       purposeApiKey: storedPurposeApiKey,
       provider,
       allowEnvironmentCredentials: !hostedMode,
@@ -866,7 +876,7 @@ settingsRouter.post(
     const { input, refused } = await authorizeSettingsUpdate({
       llmProvider: "openrouter",
       llmOpenRouterAuth: "oauth",
-      llmApiKey: key,
+      llmOpenRouterOAuthKey: key,
       ...resetModels,
     });
     if (refused.length > 0) {

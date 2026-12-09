@@ -23,10 +23,22 @@ export function resolveLlmApiKey(options: {
   storedApiKey?: string | null;
   purposeApiKey?: string | null;
   provider?: string | null;
+  openRouterAuth?: string | null;
+  openRouterOAuthKey?: string | null;
   allowEnvironmentCredentials?: boolean;
 }): string | null {
   const purposeApiKey = normalizeStoredApiKey(options.purposeApiKey);
   if (purposeApiKey) return purposeApiKey;
+
+  // The OAuth-issued key belongs to OpenRouter alone; other providers must
+  // never fall back to it.
+  if (
+    normalizeProviderName(options.provider) === "openrouter" &&
+    options.openRouterAuth === "oauth"
+  ) {
+    const oauthKey = normalizeStoredApiKey(options.openRouterOAuthKey);
+    if (oauthKey) return oauthKey;
+  }
 
   const storedApiKey = normalizeStoredApiKey(options.storedApiKey);
   if (storedApiKey) return storedApiKey;

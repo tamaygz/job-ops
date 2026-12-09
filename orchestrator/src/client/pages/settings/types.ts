@@ -20,6 +20,7 @@ export type ModelValues = EffectiveDefault<string> & {
   llmOpenRouterAuth: OpenRouterAuth | null;
   llmBaseUrl: string;
   llmApiKeyHint: string | null;
+  llmOpenRouterOAuthKeyHint: string | null;
   llmPurposeOverrides: LlmPurposeOverrides;
   llmPurposeApiKeyHints: LlmPurposeApiKeyHints;
 };

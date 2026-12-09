@@ -1,10 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
-import { badRequest, forbidden, upstreamError } from "@infra/errors";
+import {
+  badRequest,
+  forbidden,
+  serviceUnavailable,
+  upstreamError,
+} from "@infra/errors";
 
 const AUTH_URL = "https://openrouter.ai/auth";
 const KEY_EXCHANGE_URL = "https://openrouter.ai/api/v1/auth/keys";
 // OpenRouter codes expire after 10 minutes; the pending flow needs no longer.
 const FLOW_TTL_MS = 10 * 60 * 1000;
+const MAX_PENDING_FLOWS = 1000;
+const MAX_PENDING_FLOWS_PER_USER = 5;
 export const OPENROUTER_OAUTH_CALLBACK_PATH = "/oauth/openrouter/callback";
 
 type PendingFlow = {
@@ -57,8 +64,22 @@ export async function startOpenRouterOAuth(input: {
   origin: string;
   returnTo?: string | null;
 }): Promise<{ authUrl: string }> {
+  const callbackOrigin = parseOrigin(input.origin);
   const now = Date.now();
   dropExpired(now);
+  let userFlows = 0;
+  for (const flow of pendingFlows.values()) {
+    if (flow.userId === input.userId) userFlows += 1;
+  }
+  // Turn the newcomer away rather than evicting flows already in progress.
+  if (
+    pendingFlows.size >= MAX_PENDING_FLOWS ||
+    userFlows >= MAX_PENDING_FLOWS_PER_USER
+  ) {
+    throw serviceUnavailable(
+      "Too many OpenRouter connections in progress, try again shortly",
+    );
+  }
   const state = randomBytes(24).toString("base64url");
   const codeVerifier = randomBytes(32).toString("base64url");
   const codeChallenge = createHash("sha256")
@@ -74,7 +95,7 @@ export async function startOpenRouterOAuth(input: {
   const authUrl = new URL(AUTH_URL);
   authUrl.searchParams.set(
     "callback_url",
-    `${parseOrigin(input.origin)}${OPENROUTER_OAUTH_CALLBACK_PATH}`,
+    `${callbackOrigin}${OPENROUTER_OAUTH_CALLBACK_PATH}`,
   );
   authUrl.searchParams.set("code_challenge", codeChallenge);
   authUrl.searchParams.set("code_challenge_method", "S256");

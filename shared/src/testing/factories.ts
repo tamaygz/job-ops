@@ -304,6 +304,7 @@ export const createAppSettings = (
   chatStyleSummaryMaxWords: { value: null, default: null, override: null },
   chatStyleMaxKeywordsPerSkill: { value: null, default: null, override: null },
   llmApiKeyHint: null,
+  llmOpenRouterOAuthKeyHint: null,
   llmPurposeApiKeyHints: {},
   rxresumeApiKeyHint: null,
   rxresumeUrl: null,

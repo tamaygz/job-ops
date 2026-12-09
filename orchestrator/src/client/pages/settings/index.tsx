@@ -491,6 +491,7 @@ const getDerivedSettings = (settings: AppSettings | null) => {
       llmOpenRouterAuth: settings?.llmOpenRouterAuth?.value ?? null,
       llmBaseUrl: settings?.llmBaseUrl?.value ?? "",
       llmApiKeyHint: settings?.llmApiKeyHint ?? null,
+      llmOpenRouterOAuthKeyHint: settings?.llmOpenRouterOAuthKeyHint ?? null,
       llmPurposeOverrides: settings?.llmPurposeOverrides?.value ?? {},
       llmPurposeApiKeyHints: settings?.llmPurposeApiKeyHints ?? {},
     },

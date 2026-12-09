@@ -1383,6 +1383,13 @@ export const settingsRegistry = {
     envKey: "LLM_API_KEY",
     schema: z.string().trim().max(2000),
   },
+  /** Key issued by the OpenRouter OAuth flow; only ever resolved for OpenRouter. */
+  llmOpenRouterOAuthKey: {
+    kind: "secret" as const,
+    scope: "user" as const,
+    editableBy: "self" as const,
+    schema: z.string().trim().max(2000),
+  },
   llmPurposeApiKeys: {
     kind: "secret" as const,
     scope: "user" as const,

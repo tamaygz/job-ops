@@ -569,6 +569,8 @@ function LaunchSetup({
                     effectiveModel={flow.settings?.model.value}
                     isBusy={flow.isBusy}
                     llmKeyHint={flow.llmKeyHint}
+                    oauthKeyHint={flow.llmOpenRouterOAuthKeyHint}
+                    savedOpenRouterAuth={flow.savedOpenRouterAuth}
                     model={flow.watch("model")}
                     savedBaseUrl={flow.settings?.llmBaseUrl.value}
                     savedProvider={flow.settings?.llmProvider.value}

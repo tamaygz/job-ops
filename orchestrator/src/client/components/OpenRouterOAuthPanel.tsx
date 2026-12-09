@@ -7,17 +7,17 @@ import { Button } from "@/components/ui/button";
 
 type OpenRouterOAuthPanelProps = {
   disabled: boolean;
-  /** Masked hint of the saved key; present once OpenRouter is connected. */
-  apiKeyHint?: string | null;
+  /** Masked hint of the OAuth-issued key; present once connected via OAuth. */
+  oauthKeyHint?: string | null;
 };
 
 export const OpenRouterOAuthPanel: React.FC<OpenRouterOAuthPanelProps> = ({
   disabled,
-  apiKeyHint,
+  oauthKeyHint,
 }) => {
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const connected = Boolean(apiKeyHint);
+  const connected = Boolean(oauthKeyHint);
 
   const connect = async () => {
     setIsStarting(true);
@@ -41,7 +41,7 @@ export const OpenRouterOAuthPanel: React.FC<OpenRouterOAuthPanelProps> = ({
       {connected ? (
         <p className="flex items-center gap-2 text-sm">
           <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden />
-          Connected to OpenRouter (key {apiKeyHint}…)
+          Connected to OpenRouter (OAuth, default)
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">

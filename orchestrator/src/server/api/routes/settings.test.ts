@@ -853,7 +853,7 @@ describe.sequential("Settings API routes", () => {
       const doneBody = await done.json();
       expect(done.status).toBe(200);
       expect(doneBody.data.settings.llmOpenRouterAuth.value).toBe("oauth");
-      expect(doneBody.data.settings.llmApiKeyHint).toBe("sk-o");
+      expect(doneBody.data.settings.llmOpenRouterOAuthKeyHint).toBe("sk-o");
     } finally {
       fetchSpy.mockRestore();
     }
@@ -901,7 +901,7 @@ describe.sequential("Settings API routes", () => {
       expect(completeBody.data.returnTo).toBe("/onboarding");
       expect(completeBody.data.settings.llmProvider.value).toBe("openrouter");
       expect(completeBody.data.settings.llmOpenRouterAuth.value).toBe("oauth");
-      expect(completeBody.data.settings.llmApiKeyHint).toBe("sk-o");
+      expect(completeBody.data.settings.llmOpenRouterOAuthKeyHint).toBe("sk-o");
     } finally {
       fetchSpy.mockRestore();
     }
