@@ -83,10 +83,14 @@ export async function authorizeSettingsUpdate(
     const definition = settingsRegistry[key as SettingKey] as
       | { serialize?: (value: unknown) => string | null }
       | undefined;
-    // Secrets have no serializer, so any value sent for them counts as a change.
+    // Blank secrets are unchanged only when no override is stored.
     const unchanged =
-      definition?.serialize !== undefined &&
-      definition.serialize(value) === (await getSetting(key as SettingKey));
+      definition?.serialize !== undefined
+        ? definition.serialize(value) === (await getSetting(key as SettingKey))
+        : settingsRegistry[key as SettingKey]?.kind === "secret" &&
+          (value === null ||
+            (typeof value === "string" && value.trim() === "")) &&
+          (await getSetting(key as SettingKey)) === null;
     if (!unchanged) refused.push(key as SettingKey);
   }
   return { input: allowed as UpdateSettingsInput, refused };
