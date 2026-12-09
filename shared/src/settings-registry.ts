@@ -89,6 +89,8 @@ function normalizeLlmProviderOrNull(raw: string | undefined): string | null {
 }
 
 export const DEFAULT_GEMINI_MODEL = "google/gemini-3-flash-preview";
+/** OpenRouter's free-model router, so a new key works without credits. */
+export const DEFAULT_OPENROUTER_MODEL = "openrouter/free";
 export const DEFAULT_ATLAS_CLOUD_MODEL = "deepseek-ai/deepseek-v3.2";
 export const DEFAULT_API_ROUTE_MODEL = "gpt-6.1-sol";
 export const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini";
@@ -151,6 +153,10 @@ export function getDefaultModelForProvider(
 
   if (normalizedProvider === "openai") {
     return DEFAULT_OPENAI_MODEL;
+  }
+
+  if (normalizedProvider === "openrouter") {
+    return DEFAULT_OPENROUTER_MODEL;
   }
 
   if (normalizedProvider === "anthropic") {

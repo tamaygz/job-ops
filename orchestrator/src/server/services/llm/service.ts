@@ -888,6 +888,7 @@ function normalizeGeminiModelName(value: string): string {
 function getPreferredModel(provider: LlmProvider): string | null {
   if (provider === "api_route") return "gpt-6.1-sol";
   if (provider === "atlascloud") return "deepseek-ai/deepseek-v3.2";
+  if (provider === "openrouter") return "openrouter/free";
   if (provider === "openai") return "gpt-5.4-mini";
   if (provider === "anthropic") return "claude-sonnet-4-6";
   if (provider === "glm") return "glm-5.1";
